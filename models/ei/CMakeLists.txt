@@ -1,0 +1,7 @@
+set(root "${CMAKE_CURRENT_LIST_DIR}")
+set(sdk "${root}/edge-impulse-sdk")
+file(GLOB_RECURSE ei_src "${sdk}/*.cc" "${sdk}/*.cpp" "${sdk}/*.c" "${root}/tflite-model/*.cpp")
+list(FILTER ei_src EXCLUDE REGEX "/CMSIS/|/ESP-NN/|/porting/[^/]+/[^/]+/|/ei_run_classifier_c.cpp")
+idf_component_register(SRCS ${ei_src} INCLUDE_DIRS "${root}" "${sdk}" "${root}/tflite-model" "${root}/model-parameters" PRIV_REQUIRES esp_timer)
+target_compile_definitions(${COMPONENT_LIB} PUBLIC EI_PORTING_ESPRESSIF=1 EI_CLASSIFIER_TFLITE_ENABLE_ESP_NN=0)
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-missing-field-initializers -Wno-deprecated-declarations -Wno-unused-variable -Wno-unused-function -Wno-maybe-uninitialized)
