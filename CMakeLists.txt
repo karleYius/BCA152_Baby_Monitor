@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.16)
+if(BABY_MONITOR)
+    set(ENV{BUILD_BABY_MONITOR} 1)
+    set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/models/ei")
+    set(SDKCONFIG_DEFAULTS "sdkconfig.monitor.defaults")
+else()
+    unset(ENV{BUILD_BABY_MONITOR})
+    # Keep diagnostics independent of the monitor's managed components and lock.
+    set(ENV{IDF_COMPONENT_MANAGER} 0)
+endif()
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(baby_monitor)
