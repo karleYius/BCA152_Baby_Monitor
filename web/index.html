@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hush · Nursery monitor</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body data-state="offline">
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M21 3A14 14 0 1 0 30 22 14 14 0 0 1 21 3" fill="currentColor"/><path d="M26 3v10m-5-5h10" stroke="currentColor" stroke-width="2"/></svg>Hush</div>
+  <span id="sim" hidden>Simulation</span><span id="link">Connecting</span>
+</header>
+<main>
+  <section class="hero" aria-live="polite">
+    <div><p class="eyebrow">Nursery monitor</p><h1 id="state">Connecting…</h1>
+    <p id="detail">Waiting for a reading</p></div>
+    <div class="orb" aria-hidden="true"><svg viewBox="0 0 140 90" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round">
+    <path d="M10 41v8m15-18v28m15-39v50m15-34v18M70 9v72m15-58v44m15-30v16m15-25v34m15-21v8"/></svg></div>
+  </section>
+  <section class="stats" aria-label="Detection statistics">
+    <div>Cry confidence<strong id="confidence">—</strong></div>
+    <div>Last cry<strong id="last">—</strong></div>
+    <div>This session<strong id="session">—</strong></div>
+    <div>Total episodes<strong id="total">—</strong></div>
+  </section>
+  <section class="history">
+    <div class="row"><h2>Recent episodes</h2><span>Last 16 · this session</span></div>
+    <table><thead><tr><th>Started</th><th>Event</th><th>Duration</th><th>Confidence</th></tr></thead>
+    <tbody id="rows"></tbody></table>
+    <p id="empty">Waiting for history</p>
+  </section>
+  <footer><span id="uptime">Uptime —</span><span id="cloud">RainMaker —</span><span id="missed"></span></footer>
+  <p class="note">Anyone who can reach this device can view Hush. Use trusted Wi-Fi only. Always supervise your baby.</p>
+</main>
+</body></html>
