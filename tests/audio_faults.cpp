@@ -60,7 +60,19 @@ static void heap_caps_free(void* f) { if(f) --buffers; free(f); }
 #define I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(width,mode) 32
 #define ESP_LOGE(...) ((void)0)
 #define ESP_LOGW(...) ((void)0)
-#define ESP_LOGI(...) ((void)0)
+static unsigned uxTaskGetStackHighWaterMark(void*) { return 2048; }
+static int logged;
+template<class... Args>
+static void checkLog(const char* tag, const char* format, Args... args) {
+    if (strcmp(tag,"ml")) return;
+    char line[160];
+    std::snprintf(line,sizeof line,format,args...);
+    ++logged;
+    assert(strstr(line,logged<=2 ? "crying=92.00% | noise=8.00%" : "crying=10.00% | noise=90.00%"));
+    assert(strstr(line,"inference=12.34 ms"));
+    assert(strstr(line,logged>=2 && logged<=4 ? "crying confirmed=YES" : "crying confirmed=NO"));
+}
+#define ESP_LOGI checkLog
 constexpr int ESP_OK=0, I2S_GPIO_UNUSED=-1, pdTRUE=1, pdPASS=1;
 using gpio_num_t=int;
 using i2s_chan_handle_t=void*;
@@ -87,7 +99,12 @@ static void i2s_channel_disable(void*) {}
 static void i2s_del_channel(void*) {--channels;}
 static int pdMS_TO_TICKS(int n) {return n;}
 static void vTaskDelay(int) {}
-static int64_t esp_timer_get_time() {return 1234567;}
+static bool inferenceDone;
+static int64_t esp_timer_get_time() {
+    if (!inferenceDone) return 1234567;
+    inferenceDone=false;
+    return 1234567+12340;
+}
 using TaskHandle_t=void*;
 constexpr int portMAX_DELAY=-1;
 static int xTaskCreate(void (*fn)(void*),const char*,int,void* arg,int,void** task) {
@@ -127,8 +144,10 @@ static const char* esp_err_to_name(int) { return "error"; }
 #include "../main/AppEvents.cpp"
 #include "../main/AppAudio.cpp"
 
-float app::AppML::classify(const int16_t*,size_t n) {
+float app::AppML::classify(const int16_t*,size_t n,float* noise) {
     assert(n==samples);
+    inferenceDone=true;
+    *noise=classifications<2 ? .08f : .90f;
     return ++classifications<=2 ? .92f : .1f;
 }
 
@@ -159,7 +178,7 @@ int main(int argc,char** argv) {
     }
     assert(started && runCapture && runAction);
     try {runCapture(taskArg);} catch (const Stop&) {}
-    assert(classifications==5 && transitions==2);
+    assert(classifications==5 && logged==5 && transitions==2);
     assert(events.snapshot().session==1 && events.snapshot().total==6);
     const auto finalState = events.snapshot();
     assert(finalState.valid && !finalState.crying && finalState.session == 1);

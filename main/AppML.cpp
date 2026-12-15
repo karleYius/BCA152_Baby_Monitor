@@ -20,7 +20,8 @@ static_assert(EI_CLASSIFIER_TFLITE_INPUT_DATATYPE == EI_CLASSIFIER_DATATYPE_INT8
               EI_CLASSIFIER_TFLITE_OUTPUT_DATATYPE == EI_CLASSIFIER_DATATYPE_INT8);
 #endif
 
-float app::AppML::classify(const int16_t* input, size_t n) {
+float app::AppML::classify(const int16_t* input, size_t n, float* noiseScore) {
+    if (noiseScore) *noiseScore = -1;
     if (!input || n != samples) return -1;
     signal_t signal{};
     signal.total_length = n;
@@ -43,5 +44,6 @@ float app::AppML::classify(const int16_t* input, size_t n) {
         ESP_LOGE("ml", "Invalid classifier probabilities");
         return -1;
     }
+    if (noiseScore) *noiseScore = noise.value;
     return cry.value;
 }

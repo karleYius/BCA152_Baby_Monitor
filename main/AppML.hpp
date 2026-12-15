@@ -10,6 +10,6 @@ public:
         for (size_t i=0; i<n; ++i) out[i] = input[offset+i] / 32768.f;
         return 0;
     }
-    static float classify(const int16_t* input, size_t n);
+    static float classify(const int16_t* input, size_t n, float* noiseScore = nullptr);
 };
 }

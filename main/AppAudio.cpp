@@ -36,17 +36,30 @@ void AppAudio::infer() {
         }
         if (previous && f->sequence != previous+1) m_events.observe(-1);
         previous = f->sequence;
-        auto start = esp_timer_get_time();
-        float score = -1;
-        if (start - f->completed < 1000000 && audio::usable(f->pcm, audio::rate))
-            score = AppML::classify(f->pcm, audio::rate);
-        else ESP_LOGW("ml", "Stale, constant or pure-tone input");
-        auto elapsed = esp_timer_get_time() - start;
+        const auto start = esp_timer_get_time();
+        if (start - f->completed >= 1000000 || !audio::usable(f->pcm, audio::rate)) {
+            release(f);
+            m_events.observe(-1);
+            ESP_LOGW("ml", "Stale, constant or pure-tone input; no classification");
+            continue;
+        }
+        float noise;
+        const auto inferenceStart = esp_timer_get_time();
+        const float score = AppML::classify(f->pcm, audio::rate, &noise);
+        const auto end = esp_timer_get_time();
+        const double inferenceMs = (end - inferenceStart) / 1000.0;
         release(f);
-        auto transition = m_events.observe(elapsed < 3000000 ? score : -1);
+        if (score < 0 || end - start >= 3000000) {
+            m_events.observe(-1);
+            ESP_LOGW("ml", "Classification unavailable | inference=%.2f ms", inferenceMs);
+            continue;
+        }
+        auto transition = m_events.observe(score);
         if (transition) m_crying_fn(*transition);
-        ESP_LOGI("ml", "crying=%.3f inference=%ld ms stack=%u", score,
-                 (long)(elapsed/1000), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+        const bool confirmed = m_events.snapshot().crying;
+        ESP_LOGI("ml", "crying=%.2f%% | noise=%.2f%% | inference=%.2f ms | crying confirmed=%s | stack=%u",
+                 score * 100.0, noise * 100.0, inferenceMs, confirmed ? "YES" : "NO",
+                 (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     }
 }
 

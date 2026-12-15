@@ -33,8 +33,10 @@ int main(int argc, char** argv) {
         for(size_t i=0;i<app::AppML::samples;++i)
             words[2*i]=static_cast<int16_t>(9000*sin(i*pass*0.2))*65536;
         assert(app::audio::unpack(words,app::AppML::samples,window,app::AppML::samples));
-        float score=app::AppML::classify(window,app::AppML::samples);
-        printf("Real model, synthetic input %d, crying=%.6f\n",pass,score);
+        float background;
+        float score=app::AppML::classify(window,app::AppML::samples,&background);
+        assert(background>=0 && background<=1 && std::abs(score+background-1.f)<=.02f);
+        printf("Real model, synthetic input %d, crying=%.2f%% | noise=%.2f%%\n",pass,score*100.,background*100.);
         assert(score>=0 && score<=1);
         state.observe(score,pass);
         guarded.observe(app::audio::usable(window,app::AppML::samples)?score:-1,pass);

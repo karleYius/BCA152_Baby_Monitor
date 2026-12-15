@@ -3,12 +3,15 @@
 int main() {
     int16_t input[app::AppML::samples]{};
     input[15999]=-16384;
-    assert(app::AppML::classify(input,app::AppML::samples)==.91f);
+    float noise;
+    assert(app::AppML::classify(input,app::AppML::samples,&noise)==.91f);
+    assert(noise==.09f);
     for(fault=1;fault<=6;++fault) {
         app::events::State s;
         s.observe(.91,0);
-        float score=app::AppML::classify(input,app::AppML::samples);
-        assert(score<0);
+        noise=.09f;
+        float score=app::AppML::classify(input,app::AppML::samples,&noise);
+        assert(score<0 && noise<0);
         s.observe(score,1);
         s.observe(.91,2);
         assert(!s.session && !s.crying);
