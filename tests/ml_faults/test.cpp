@@ -6,11 +6,11 @@ int main() {
     assert(app::AppML::classify(input,app::AppML::samples)==.91f);
     for(fault=1;fault<=6;++fault) {
         app::events::State s;
-        s.observe(.91,0,0);
+        s.observe(.91,0);
         float score=app::AppML::classify(input,app::AppML::samples);
         assert(score<0);
-        s.observe(score,1,0);
-        s.observe(.91,2,0);
+        s.observe(score,1);
+        s.observe(.91,2);
         assert(!s.session && !s.crying);
     }
     puts("PASS classifier error, missing or changed labels and invalid scores");

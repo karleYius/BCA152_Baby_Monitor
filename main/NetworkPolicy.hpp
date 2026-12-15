@@ -22,24 +22,4 @@ struct MonitoringSync {
         return ready && reported != active;
     }
 };
-
-// Keep successful setup steps across retries and station reconnects. The IDF
-// mDNS event handlers re-announce registered services on STA_GOT_IP.
-class Discovery {
-    enum class Stage { Init, Host, Service, Done };
-    Stage stage = Stage::Init;
-    int64_t retryAt{};
-public:
-    bool advertised() const { return stage == Stage::Done; }
-    template<class Init, class Host, class Service>
-    int tick(int64_t now, Init init, Host host, Service service) {
-        if (advertised() || now < retryAt) return 0;
-        int err = 0;
-        if (stage == Stage::Init && !(err = init())) stage = Stage::Host;
-        if (stage == Stage::Host && !(err = host())) stage = Stage::Service;
-        if (stage == Stage::Service && !(err = service())) stage = Stage::Done;
-        if (err) retryAt = now + 30;
-        return err;
-    }
-};
 }

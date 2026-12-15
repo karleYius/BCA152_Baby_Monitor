@@ -76,7 +76,7 @@ int64_t app::AppEvents::uptime() {return clockSeconds;}
 app::events::State app::AppEvents::snapshot() {
     if (cryDuringSnapshot) {
         cryDuringSnapshot=false;
-        sample.observe(.95,++clockSeconds,0);
+        sample.observe(.95,++clockSeconds);
     }
     if(!sample.fresh(clockSeconds)) sample.invalidate();
     return sample;
@@ -100,24 +100,24 @@ int main() {
     assert(connects==3);
     fire(IP_EVENT,IP_EVENT_STA_GOT_IP);
     fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_CONNECTED);
-    sample.observe(.1,3,0);
+    sample.observe(.1,3);
     r.tick();
-    assert(r.lan() && !r.connected() && health.empty());
+    assert(r.lease()==1 && !r.connected() && health.empty());
     state=ESP_RMAKER_STATE_STARTED;
     fire(RMAKER_EVENT,RMAKER_EVENT_STARTED);
     r.tick(); r.tick();
     assert(r.connected() && health.size()==1 && health.back());
-    sample.observe(.95,3,0);
+    sample.observe(.95,3);
     // The audio task confirms crying just after the tick crosses a second.
     cryDuringSnapshot=true;
     r.tick(); r.tick();
     assert(crying.back() && alerts==1);
     fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_DISCONNECTED);
     r.tick();
-    assert(!r.connected() && r.lan());
+    assert(!r.connected() && r.lease()==1);
     fire(WIFI_EVENT,WIFI_EVENT_STA_DISCONNECTED);
     r.tick();
-    assert(!r.lan() && connects==4);
+    assert(!r.connected() && connects==4);
     fire(IP_EVENT,IP_EVENT_STA_GOT_IP);
     fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_CONNECTED);
     r.tick();

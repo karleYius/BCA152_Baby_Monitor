@@ -16,9 +16,7 @@ public:
     void update(bool crying);
     void tick();
     bool connected() const;
-    bool lan() const;
     unsigned lease() const { return leases.load(); }
-    const char* status() const;
 
 private:
     AppEvents& m_events;

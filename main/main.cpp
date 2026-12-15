@@ -4,7 +4,6 @@
 #include "AppAudio.hpp"
 #include "AppEvents.hpp"
 #include "AppRmaker.hpp"
-#include "AppWeb.hpp"
 #include "nvs_flash.h"
 #endif
 
@@ -14,7 +13,6 @@ app::AppMem app_mem;
 app::AppEvents app_events;
 app::AppAudio app_audio{app_events};
 app::AppRmaker app_rmaker{app_events};
-app::AppWeb app_web{app_events, app_rmaker};
 #endif
 }
 
@@ -44,7 +42,6 @@ extern "C" void app_main()
     for (;;) {
 #ifdef BABY_MONITOR
         app_rmaker.tick();
-        app_web.tick();
         constexpr auto wait = pdMS_TO_TICKS(500);
 #else
         const auto wait = periodic ? portMAX_DELAY : pdMS_TO_TICKS(10000);

@@ -264,8 +264,7 @@ dependencies:
     version: 5.5.0
 direct_dependencies:
 - espressif/esp_rainmaker
-- espressif/mdns
 - espressif/network_provisioning
-manifest_hash: f1a5358195946887ff3f6e7b2215fa7075230fae82319efc839946d441171574
+manifest_hash: d691ab26ed7441754ee992714842dec7d35ee68f1ca5eb4b60506133b7ccc903
 target: esp32s3
 version: 2.0.0

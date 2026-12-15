@@ -2,7 +2,6 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "nvs.h"
-#include <ctime>
 #include <mutex>
 
 namespace app {
@@ -23,10 +22,9 @@ void AppEvents::init() {
 }
 
 std::optional<bool> AppEvents::observe(float score) {
-    auto epoch = time(nullptr);
     std::lock_guard guard(lock);
     const bool previous = current.crying;
-    current.observe(score, uptime(), epoch >= 1704067200 ? epoch : 0);
+    current.observe(score, uptime());
     if (current.valid && current.crying != previous) return current.crying;
     return std::nullopt;
 }

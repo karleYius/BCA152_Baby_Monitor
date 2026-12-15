@@ -162,7 +162,7 @@ int main(int argc,char** argv) {
     assert(classifications==5 && transitions==2);
     assert(events.snapshot().session==1 && events.snapshot().total==6);
     const auto finalState = events.snapshot();
-    assert(finalState.valid && !finalState.crying && finalState.count == 1);
-    assert(finalState.history[0].confidence == .92f && finalState.alerts == 1);
+    assert(finalState.valid && !finalState.crying && finalState.session == 1);
+    assert(finalState.alerts == 1);
     events.persist();
 }

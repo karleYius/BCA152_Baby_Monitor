@@ -18,7 +18,7 @@ components = project["build_component_info"]
 sources = {Path(f).resolve() for f in components["main"]["sources"] if f.endswith(".cpp")}
 expected = {root / "main" / name for name in ("main.cpp", "AppMem.cpp")}
 if monitor:
-    expected.update(root / "main" / f"App{name}.cpp" for name in ("Audio", "ML", "Events", "Rmaker", "Web"))
+    expected.update(root / "main" / f"App{name}.cpp" for name in ("Audio", "ML", "Events", "Rmaker"))
 if sources != expected:
     raise SystemExit(f"{env} unexpected or missing main sources: {sources ^ expected}")
 for dependency, required in (("ei", monitor), ("ei_candidate", False),
@@ -72,12 +72,6 @@ if monitor:
     assert factory_data and "CONFIG_ESP_RMAKER_SELF_CLAIM=y" in config
     assert "CONFIG_ESP_RMAKER_ENABLE_CHALLENGE_RESPONSE=y" not in config
     assert b"cloud_user_assoc" in firmware
-    assert "espressif__mdns" in components
-    assert b"X-Monitor-Key" not in firmware and b"Key required" not in firmware
-    for marker in (b"http://hush.local/", b"Hush Baby Monitor"):
-        assert marker in firmware, marker
-    for asset in ("index.html","style.css","app.js"):
-        assert (root/"web"/asset).read_bytes() in firmware, asset
     for marker in (b"Baby crying detected", b"crying", b"noise", b"Capture unavailable"):
         assert marker in firmware, marker
 print(f"{env} OK. Firmware occupies {len(firmware)} of {factory_size} bytes.")

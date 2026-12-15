@@ -28,22 +28,10 @@ int main() {
     sync.reported=false;
     assert(sync.needsReport(true,false,true)); // quick reconnect or agent restart
 
-    app::Discovery discovery;
-    int init=0,host=0,service=0;
-    auto tick=[&](int now) {
-        return discovery.tick(now,[&]{return ++init==1?1:0;},
-            [&]{return ++host==1?2:0;},[&]{return ++service==1?3:0;});
-    };
-    assert(tick(0)==1 && !discovery.advertised());
-    assert(tick(2)==0 && init==1);
-    assert(tick(30)==2 && tick(60)==3 && tick(90)==0);
-    assert(discovery.advertised());
-    assert(tick(200)==0 && init==2 && host==2 && service==2);
-
     app::events::State s;
-    s.observe(.05,1,0);
+    s.observe(.05,1);
     assert(s.fresh(5) && !s.fresh(6));
-    s.observe(-1,6,0);
+    s.observe(-1,6);
     assert(!s.valid);
-    puts("PASS Wi-Fi backoff/reset, Monitoring startup/retry/reconnect, mDNS stages and stale state");
+    puts("PASS Wi-Fi backoff/reset, Monitoring startup/retry/reconnect and stale state");
 }

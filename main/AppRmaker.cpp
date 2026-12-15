@@ -70,13 +70,8 @@ esp_err_t AppRmaker::registerDevice() {
     return ESP_OK;
 }
 
-bool AppRmaker::lan() const { return ip && !provisioning; }
 bool AppRmaker::connected() const {
     return agent && mqtt && ip && esp_rmaker_get_state() == ESP_RMAKER_STATE_STARTED;
-}
-const char* AppRmaker::status() const {
-    if (!agent) return "Unavailable";
-    return connected() ? "Online" : "Connecting";
 }
 
 esp_err_t AppRmaker::init() {
