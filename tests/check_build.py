@@ -21,9 +21,18 @@ if monitor:
     expected.update(root / "main" / f"App{name}.cpp" for name in ("Audio", "ML", "Events", "Rmaker", "Web"))
 if sources != expected:
     raise SystemExit(f"{env} unexpected or missing main sources: {sources ^ expected}")
-for dependency in ("ei", "espressif__esp_rainmaker"):
-    if (dependency in components) != monitor:
+for dependency, required in (("ei", monitor), ("ei_candidate", False),
+                             ("espressif__esp_rainmaker", monitor)):
+    if (dependency in components) != required:
         raise SystemExit(f"{env} incorrect component selection: {dependency}")
+if monitor:
+    graph = "tflite_learn_1191901_5"
+    compiled = [Path(p).resolve() for p in components["ei"]["sources"] if p.endswith("_compiled.cpp")]
+    if compiled != [root/"models/ei/tflite-model"/(graph+"_compiled.cpp")]:
+        raise SystemExit(f"{env} incorrect EON graph selection: {compiled}")
+    elf = (build / "firmware.elf").read_bytes()
+    if (graph+"_invoke").encode() not in elf or b"tflite_learn_5_invoke" in elf:
+        raise SystemExit("Unexpected model in monitor ELF")
 
 for setting in (
     'CONFIG_IDF_TARGET="esp32s3"',

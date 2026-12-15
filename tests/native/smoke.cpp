@@ -4,8 +4,27 @@
 #include <cstdio>
 #include <cmath>
 #include <cassert>
-int main() {
+#include <chrono>
+#include <algorithm>
+#include <random>
+
+int main(int argc, char** argv) {
     int16_t window[app::AppML::samples]{};
+    if (argc == 2) {
+        auto file = std::fopen(argv[1], "rb");
+        assert(file);
+        app::events::State detector;
+        int second = 0;
+        while (std::fread(window, sizeof window, 1, file) == 1) {
+            float p = app::audio::usable(window, app::audio::rate)
+                ? app::AppML::classify(window, app::audio::rate) : -1;
+            detector.observe(p, second, 0);
+            printf("%ds score=%.6f valid=%d crying=%d\n", second++, p, detector.valid, detector.crying);
+        }
+        assert(!std::ferror(file) && second);
+        std::fclose(file);
+        return 0;
+    }
     assert(app::AppML::classify(nullptr, app::AppML::samples)<0);
     assert(app::AppML::classify(window, 12)<0);
     app::events::State state, guarded;
@@ -31,4 +50,27 @@ int main() {
     guarded.observe(mixed,4,0);
     assert(guarded.valid);
     printf("PASS pure-tone guard, mixed input crying=%.6f\n",mixed);
+    guarded.observe(mixed,5,0);
+    printf("Repeated mixed tone false positive=%d\n",guarded.crying);
+    using Clock = std::chrono::steady_clock;
+    double ms[31];
+    for (double& elapsed : ms) {
+        auto start = Clock::now();
+        float score = app::AppML::classify(window,app::audio::rate);
+        elapsed = std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+        assert(score==mixed);
+    }
+    std::sort(ms,ms+31);
+    printf("Host classify median=%.3f ms p95=%.3f ms\n",ms[15],ms[29]);
+    std::mt19937 rng(1191901);
+    app::events::State noise;
+    for (int second=0;second<10;++second) {
+        for (auto& v : window) v = int(rng()%6001)-3000;
+        assert(app::audio::usable(window,app::audio::rate));
+        float p=app::AppML::classify(window,app::audio::rate);
+        assert(p>=0 && p<=1);
+        noise.observe(p,second,0);
+        printf("Noise %d crying=%.6f\n",second,p);
+    }
+    printf("Noise false episodes=%u\n",unsigned(noise.session));
 }

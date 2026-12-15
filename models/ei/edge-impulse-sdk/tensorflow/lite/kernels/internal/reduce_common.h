@@ -1,4 +1,4 @@
-/* Copyright 2023 Edge Impulse Inc. All Rights Reserved.
+/* Copyright 2022 The TensorFlow Authors. All Rights Reserved.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -12,20 +12,26 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-
-#ifndef TENSORFLOW_LITE_MICRO_KERNELS_TREE_ENSEMBLE_CLASSIFIER_H_
-#define TENSORFLOW_LITE_MICRO_KERNELS_TREE_ENSEMBLE_CLASSIFIER_H_
-
-#include "edge-impulse-sdk/tensorflow/lite/c/common.h"
+#ifndef TENSORFLOW_LITE_KERNELS_INTERNAL_REDUCE_COMMON_H_
+#define TENSORFLOW_LITE_KERNELS_INTERNAL_REDUCE_COMMON_H_
 
 namespace tflite {
 namespace ops {
-namespace custom {
+namespace builtin {
+namespace reduce {
 
-TfLiteRegistration* Register_TREE_ENSEMBLE_CLASSIFIER();
+enum ReduceType {
+  kSum,
+  kProd,
+  kMax,
+  kMin,
+  kAny,
+  kAll,
+};
 
-}
-}
+}  // namespace reduce
+}  // namespace builtin
+}  // namespace ops
 }  // namespace tflite
 
-#endif  // TENSORFLOW_LITE_MICRO_KERNELS_TREE_ENSEMBLE_CLASSIFIER_H_
+#endif  // TENSORFLOW_LITE_KERNELS_INTERNAL_REDUCE_COMMON_H_

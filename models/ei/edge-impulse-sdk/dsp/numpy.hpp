@@ -1,20 +1,36 @@
-/*
- * Copyright (c) 2022 EdgeImpulse Inc.
+/* The Clear BSD License
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- * http://www.apache.org/licenses/LICENSE-2.0
+ * Copyright (c) 2025 EdgeImpulse Inc.
+ * All rights reserved.
  *
- * Unless required by applicable law or agreed to in writing,
- * software distributed under the License is distributed on an "AS
- * IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
- * express or implied. See the License for the specific language
- * governing permissions and limitations under the License.
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted (subject to the limitations in the disclaimer
+ * below) provided that the following conditions are met:
  *
- * SPDX-License-Identifier: Apache-2.0
+ *   * Redistributions of source code must retain the above copyright notice,
+ *   this list of conditions and the following disclaimer.
+ *
+ *   * Redistributions in binary form must reproduce the above copyright
+ *   notice, this list of conditions and the following disclaimer in the
+ *   documentation and/or other materials provided with the distribution.
+ *
+ *   * Neither the name of the copyright holder nor the names of its
+ *   contributors may be used to endorse or promote products derived from this
+ *   software without specific prior written permission.
+ *
+ * NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+ * THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ * CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+ * PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+ * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+ * IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
  */
-
 #ifndef _EIDSP_NUMPY_H_
 #define _EIDSP_NUMPY_H_
 
@@ -25,6 +41,12 @@
 #ifndef __has_include
 #define __has_include 1
 #endif // __has_include
+
+// Arduino build defines abs as a macro. That is invalid C++, and breaks
+// libc++'s <complex> header, undefine it.
+#ifdef abs
+#undef abs
+#endif
 
 #include <stdint.h>
 #include <string.h>
@@ -37,18 +59,53 @@
 #include "returntypes.hpp"
 #include "memory.hpp"
 #include "ei_utils.h"
-#include "dct/fast-dct-fft.h"
 #include "kissfft/kiss_fftr.h"
-#if __has_include("model-parameters/model_metadata.h")
-#include "model-parameters/model_metadata.h"
-#endif
-#if EIDSP_USE_CMSIS_DSP
-#include "edge-impulse-sdk/CMSIS/DSP/Include/arm_math.h"
-#include "edge-impulse-sdk/CMSIS/DSP/Include/arm_const_structs.h"
+#include "edge-impulse-sdk/porting/ei_logging.h"
+
+// Checks for hardware math engines and associated kernel includes
+#if EIDSP_USE_CEVA_DSP
+// #include "edge-impulse-sdk/dsp/dsp_engines/ei_ceva_numpy.h" // pending
+
+#if EIDSP_USE_CEVA_DSP_FIXED
+#include "edge-impulse-sdk/dsp/dsp_engines/ei_ceva_dsp_fixed.h"
+#else
+#include "edge-impulse-sdk/dsp/dsp_engines/ei_ceva_dsp.h"
 #endif
 
-// For the following CMSIS includes, we want to use the C fallback, so include whether or not we set the CMSIS flag
+#elif EIDSP_USE_CMSIS_DSP
+#include "edge-impulse-sdk/dsp/dsp_engines/ei_arm_cmsis_dsp.h"
+#include "edge-impulse-sdk/dsp/dsp_engines/ei_cmsis_numpy.hpp"
+
+#elif EIDSP_USE_ESP_DSP
+#include "edge-impulse-sdk/dsp/dsp_engines/ei_esp_dsp.h"
+
+#else
+#define EIDSP_INCLUDE_KISSFFT 1
+#include "edge-impulse-sdk/dsp/dsp_engines/ei_no_hw_dsp.h"
+
+#endif // dsp / math hw
+
+
+// More decisions on kissfft
+#ifndef EIDSP_INCLUDE_KISSFFT
+
+#if defined(EI_CLASSIFIER_NON_STANDARD_FFT_SIZES) && !EI_CLASSIFIER_NON_STANDARD_FFT_SIZES
+#define EIDSP_INCLUDE_KISSFFT 0
+#else
+#define EIDSP_INCLUDE_KISSFFT 1
+#endif // EI_CLASSIFIER_NON_STANDARD_FFT_SIZES
+
+#endif // EIDSP_INCLUDE_KISSFFT
+
+// There are downstream builds that have become implicitly dependent on this, so keep
 #include "edge-impulse-sdk/CMSIS/DSP/Include/dsp/statistics_functions.h"
+
+// #if EIDSP_USE_CMSIS_DSP || EIDSP_USE_CEVA_DSP // pending
+#if EIDSP_USE_CMSIS_DSP
+#define EIDSP_USE_HW_MATH 1
+#else
+#define EIDSP_USE_HW_MATH 0
+#endif
 
 #ifdef __MBED__
 #include "mbed.h"
@@ -56,7 +113,15 @@
 #include <functional>
 #endif // __MBED__
 
+#if EIDSP_USE_NEON
+#include <arm_neon.h>
+#endif // EIDSP_USE_NEON
+
 #define EI_MAX_UINT16 65535
+
+#ifndef M_PI
+#define M_PI 3.1415926
+#endif
 
 namespace ei {
 
@@ -73,10 +138,8 @@ class numpy {
 public:
 
     static float sqrt(float x) {
-#if EIDSP_USE_CMSIS_DSP
-        float temp;
-        arm_sqrt_f32(x, &temp);
-        return temp;
+#if EIDSP_USE_HW_MATH
+        return hw_sqrt(x);
 #else
         return sqrtf(x);
 #endif
@@ -203,18 +266,9 @@ public:
             EIDSP_ERR(EIDSP_MATRIX_SIZE_MISMATCH);
         }
 
-#if EIDSP_USE_CMSIS_DSP
-        if (matrix1->rows > EI_MAX_UINT16 || matrix1->cols > EI_MAX_UINT16 || matrix2->rows > EI_MAX_UINT16 ||
-            matrix2->cols > EI_MAX_UINT16 || out_matrix->rows > EI_MAX_UINT16 || out_matrix->cols > EI_MAX_UINT16) {
-            return EIDSP_NARROWING;
-        }
-
-        const arm_matrix_instance_f32 m1 = { static_cast<uint16_t>(matrix1->rows), static_cast<uint16_t>(matrix1->cols), matrix1->buffer };
-        const arm_matrix_instance_f32 m2 = { static_cast<uint16_t>(matrix2->rows), static_cast<uint16_t>(matrix2->cols), matrix2->buffer };
-        arm_matrix_instance_f32 mo = { static_cast<uint16_t>(out_matrix->rows), static_cast<uint16_t>(out_matrix->cols), out_matrix->buffer };
-        int status = arm_mat_mult_f32(&m1, &m2, &mo);
-        if (status != ARM_MATH_SUCCESS) {
-            EIDSP_ERR(status);
+#if EIDSP_USE_HW_MATH
+        {
+            EI_RETURN_IF_ERROR(hw_dot(matrix1, matrix2, out_matrix));
         }
 #else
         memset(out_matrix->buffer, 0, out_matrix->rows * out_matrix->cols * sizeof(float));
@@ -278,19 +332,8 @@ public:
             EIDSP_ERR(EIDSP_MATRIX_SIZE_MISMATCH);
         }
 
-#if EIDSP_USE_CMSIS_DSP
-        if (matrix1_cols > EI_MAX_UINT16 || matrix2->rows > EI_MAX_UINT16 || matrix2->cols > EI_MAX_UINT16 ||
-            out_matrix->cols > EI_MAX_UINT16) {
-            return EIDSP_NARROWING;
-        }
-
-        const arm_matrix_instance_f32 m1 = { 1, static_cast<uint16_t>(matrix1_cols), row };
-        const arm_matrix_instance_f32 m2 = { static_cast<uint16_t>(matrix2->rows), static_cast<uint16_t>(matrix2->cols), matrix2->buffer };
-        arm_matrix_instance_f32 mo = { 1, static_cast<uint16_t>(out_matrix->cols), out_matrix->buffer + (i * out_matrix->cols) };
-        int status = arm_mat_mult_f32(&m1, &m2, &mo);
-        if (status != ARM_MATH_SUCCESS) {
-            EIDSP_ERR(status);
-        }
+#if EIDSP_USE_HW_MATH
+        EI_RETURN_IF_ERROR(hw_dot_by_row(i, row, matrix1_cols, matrix2, out_matrix));
 #else
         for (size_t j = 0; j < matrix2->cols; j++) {
             float tmp = 0.0f;
@@ -335,37 +378,40 @@ public:
     }
 
     static void transpose_in_place(matrix_t *matrix) {
-        size_t size = matrix->cols * matrix->rows - 1;
-        float temp; // temp for swap
-        size_t next; // next item to swap
-        size_t cycleBegin; // index of start of cycle
-        size_t i; // location in matrix
-        size_t all_done_mark = 1;
-        ei_vector<bool> done(size+1,false);
+        // Don't bother if either dim is one, just need to swap the dimension sizes
+        if( matrix->rows != 1 && matrix->cols != 1) {
+            size_t size = matrix->cols * matrix->rows - 1;
+            float temp; // temp for swap
+            size_t next; // next item to swap
+            size_t cycleBegin; // index of start of cycle
+            size_t i; // location in matrix
+            size_t all_done_mark = 1;
+            ei_vector<bool> done(size+1,false);
 
-        i = 1; // Note that matrix[0] and last element of matrix won't move
-        while (1)
-        {
-            cycleBegin = i;
-            temp = matrix->buffer[i];
-            do
+            i = 1; // Note that matrix[0] and last element of matrix won't move
+            while (1)
             {
-                size_t col = i % matrix->cols;
-                size_t row = i / matrix->cols;
-                // swap row and col to make new idx, b/c we want to know where in the transposed matrix
-                next = col*matrix->rows + row;
-                float temp2 = matrix->buffer[next];
-                matrix->buffer[next] = temp;
-                temp = temp2;
-                done[next] = true;
-                i = next;
-            }
-            while (i != cycleBegin);
+                cycleBegin = i;
+                temp = matrix->buffer[i];
+                do
+                {
+                    size_t col = i % matrix->cols;
+                    size_t row = i / matrix->cols;
+                    // swap row and col to make new idx, b/c we want to know where in the transposed matrix
+                    next = col*matrix->rows + row;
+                    float temp2 = matrix->buffer[next];
+                    matrix->buffer[next] = temp;
+                    temp = temp2;
+                    done[next] = true;
+                    i = next;
+                }
+                while (i != cycleBegin);
 
-            // start next cycle by find next not done
-            for (i = all_done_mark; done[i]; i++) {
-                all_done_mark++; // move the high water mark so we don't look again
-                if(i>=size) { goto LOOP_END; }
+                // start next cycle by find next not done
+                for (i = all_done_mark; done[i]; i++) {
+                    all_done_mark++; // move the high water mark so we don't look again
+                    if(i>=size) { goto LOOP_END; }
+                }
             }
         }
         LOOP_END:
@@ -411,25 +457,9 @@ public:
             EIDSP_ERR(EIDSP_OUT_OF_MEM);
         }
 
-#if EIDSP_USE_CMSIS_DSP
-        if (rows > EI_MAX_UINT16 || columns > EI_MAX_UINT16) {
-            return EIDSP_NARROWING;
-        }
-
-        const arm_matrix_instance_f32 i_m = {
-            static_cast<uint16_t>(columns),
-            static_cast<uint16_t>(rows),
-            matrix
-        };
-        arm_matrix_instance_f32 o_m = {
-            static_cast<uint16_t>(rows),
-            static_cast<uint16_t>(columns),
-            temp_matrix.buffer
-        };
-        arm_status status = arm_mat_trans_f32(&i_m, &o_m);
-        if (status != ARM_MATH_SUCCESS) {
-            return status;
-        }
+#if EIDSP_USE_HW_MATH
+        EI_RETURN_IF_ERROR(hw_mat_transpose(matrix, temp_matrix.buffer,
+            static_cast<uint16_t>(rows), static_cast<uint16_t>(columns)));
 #else
         for (int j = 0; j < rows; j++){
             for (int i = 0; i < columns; i++){
@@ -491,6 +521,59 @@ public:
         return EIDSP_OK;
     }
 
+    static int dct_transform(float vector[], size_t len)
+    {
+        const size_t fft_data_out_size = (len / 2 + 1) * sizeof(ei::fft_complex_t);
+        const size_t fft_data_in_size = len * sizeof(float);
+
+        // Allocate KissFFT input / output buffer
+        fft_complex_t *fft_data_out =
+            (ei::fft_complex_t*)ei_dsp_calloc(fft_data_out_size, 1);
+        if (!fft_data_out) {
+            return ei::EIDSP_OUT_OF_MEM;
+        }
+
+        float *fft_data_in = (float*)ei_dsp_calloc(fft_data_in_size, 1);
+        if (!fft_data_in) {
+            ei_dsp_free(fft_data_out, fft_data_out_size);
+            return ei::EIDSP_OUT_OF_MEM;
+        }
+
+        // Preprocess the input buffer with the data from the vector
+        size_t halfLen = len / 2;
+        for (size_t i = 0; i < halfLen; i++) {
+            fft_data_in[i] = vector[i * 2];
+            fft_data_in[len - 1 - i] = vector[i * 2 + 1];
+        }
+        if (len % 2 == 1) {
+            fft_data_in[halfLen] = vector[len - 1];
+        }
+
+        int r = ei::numpy::rfft(fft_data_in, len, fft_data_out, (len / 2 + 1), len);
+        if (r != 0) {
+            ei_dsp_free(fft_data_in, fft_data_in_size);
+            ei_dsp_free(fft_data_out, fft_data_out_size);
+            return r;
+        }
+
+        size_t i = 0;
+        for (; i < len / 2 + 1; i++) {
+            float temp = i * M_PI / (len * 2);
+            vector[i] = fft_data_out[i].r * cos(temp) + fft_data_out[i].i * sin(temp);
+        }
+        //take advantage of hermetian symmetry to calculate remainder of signal
+        for (; i < len; i++) {
+            float temp = i * M_PI / (len * 2);
+            int conj_idx = len-i;
+            // second half bins not calculated would have just been the conjugate of the first half (note minus of imag)
+            vector[i] = fft_data_out[conj_idx].r * cos(temp) - fft_data_out[conj_idx].i * sin(temp);
+        }
+        ei_dsp_free(fft_data_in, fft_data_in_size);
+        ei_dsp_free(fft_data_out, fft_data_out_size);
+
+        return 0;
+    }
+
     /**
      * Return the Discrete Cosine Transform of arbitrary type sequence 2.
      * @param input Input array (of size N)
@@ -502,7 +585,7 @@ public:
             return EIDSP_OK;
         }
 
-        int ret = ei::dct::transform(input, N);
+        int ret = dct_transform(input, N);
         if (ret != EIDSP_OK) {
             EIDSP_ERR(ret);
         }
@@ -668,23 +751,13 @@ public:
      * @returns 0 if OK
      */
     static int scale(matrix_t *matrix, float scale) {
-        if (scale == 1.0f) return EIDSP_OK;
+        if (scale == 1.0f) { return EIDSP_OK; }
 
-#if EIDSP_USE_CMSIS_DSP
-        if (matrix->rows > EI_MAX_UINT16 || matrix->cols > EI_MAX_UINT16) {
-            return EIDSP_NARROWING;
-        }
-
-        const arm_matrix_instance_f32 mi = { static_cast<uint16_t>(matrix->rows), static_cast<uint16_t>(matrix->cols), matrix->buffer };
-        arm_matrix_instance_f32 mo = { static_cast<uint16_t>(matrix->rows), static_cast<uint16_t>(matrix->cols), matrix->buffer };
-        int status = arm_mat_scale_f32(&mi, scale, &mo);
-        if (status != ARM_MATH_SUCCESS) {
-            return status;
-        }
+#if EIDSP_USE_HW_MATH
+        EI_RETURN_IF_ERROR(hw_mat_scale_inplace(matrix->buffer,
+            static_cast<uint16_t>(matrix->rows), static_cast<uint16_t>(matrix->cols), scale));
 #else
-        for (size_t ix = 0; ix < matrix->rows * matrix->cols; ix++) {
-            matrix->buffer[ix] *= scale;
-        }
+        return scale_and_add(matrix, scale, 0.0f);
 #endif
         return EIDSP_OK;
     }
@@ -723,10 +796,7 @@ public:
      * @returns 0 if OK
      */
     static int add(matrix_t *matrix, float addition) {
-        for (uint32_t ix = 0; ix < matrix->rows * matrix->cols; ix++) {
-            matrix->buffer[ix] += addition;
-        }
-        return EIDSP_OK;
+        return scale_and_add(matrix, 1.0f, addition);
     }
 
     /**
@@ -762,10 +832,7 @@ public:
      * @returns 0 if OK
      */
     static int subtract(matrix_t *matrix, float subtraction) {
-        for (uint32_t ix = 0; ix < matrix->rows * matrix->cols; ix++) {
-            matrix->buffer[ix] -= subtraction;
-        }
-        return EIDSP_OK;
+        return scale_and_add(matrix, 1.0f, -subtraction);
     }
 
     /**
@@ -794,6 +861,93 @@ public:
         return EIDSP_OK;
     }
 
+    static int scale_and_add(matrix_t *matrix, float scale, float add) {
+        if (scale == 1.0f && add == 0.0f) {
+            return EIDSP_OK;
+        }
+
+#if EIDSP_USE_CMSIS_DSP
+        if (matrix->rows > EI_MAX_UINT16 || matrix->cols > EI_MAX_UINT16) {
+            // fall back to sw implementation, arm_matrix_instance_f32 is limited to uint16_t for r/c
+            for (uint32_t ix = 0; ix < matrix->rows * matrix->cols; ix++) {
+                matrix->buffer[ix] = (matrix->buffer[ix] * scale) + add;
+            }
+            return EIDSP_OK;
+        }
+
+        // first scale
+        if (scale != 1.0f) {
+            const arm_matrix_instance_f32 mi = { static_cast<uint16_t>(matrix->rows), static_cast<uint16_t>(matrix->cols), matrix->buffer };
+            arm_matrix_instance_f32 mo = { static_cast<uint16_t>(matrix->rows), static_cast<uint16_t>(matrix->cols), matrix->buffer };
+            int status = arm_mat_scale_f32(&mi, scale, &mo);
+            if (status != ARM_MATH_SUCCESS) {
+                return status;
+            }
+        }
+
+        if (add != 0.0f) {
+            // then add
+            arm_offset_f32(matrix->buffer, add, matrix->buffer, matrix->rows * matrix->cols);
+        }
+
+#elif EIDSP_USE_NEON
+
+        float bias = add;
+        float* ptr = matrix->buffer;
+        size_t remaining = matrix->rows * matrix->cols;
+
+        // Broadcast scale/bias
+        const float32x4_t vbias  = vdupq_n_f32(bias);
+
+        // We'll use vmlaq_n_f32: vbias + vdata * scale
+        const float scale_val = scale;
+
+        // Process 16 elements per loop (4x float32x4_t)
+        while (remaining >= 16) {
+            float32x4_t v0 = vld1q_f32(ptr +  0);
+            float32x4_t v1 = vld1q_f32(ptr +  4);
+            float32x4_t v2 = vld1q_f32(ptr +  8);
+            float32x4_t v3 = vld1q_f32(ptr + 12);
+
+            v0 = vmlaq_n_f32(vbias, v0, scale_val);  // vbias + v0 * scale
+            v1 = vmlaq_n_f32(vbias, v1, scale_val);
+            v2 = vmlaq_n_f32(vbias, v2, scale_val);
+            v3 = vmlaq_n_f32(vbias, v3, scale_val);
+
+            vst1q_f32(ptr +  0, v0);
+            vst1q_f32(ptr +  4, v1);
+            vst1q_f32(ptr +  8, v2);
+            vst1q_f32(ptr + 12, v3);
+
+            ptr       += 16;
+            remaining -= 16;
+        }
+
+        // Process 4 elements at a time
+        while (remaining >= 4) {
+            float32x4_t v = vld1q_f32(ptr);
+            v = vmlaq_n_f32(vbias, v, scale_val);     // vbias + v * scale
+            vst1q_f32(ptr, v);
+
+            ptr       += 4;
+            remaining -= 4;
+        }
+
+        // Scalar tail
+        while (remaining > 0) {
+            *ptr = scale * (*ptr) + bias;
+            ++ptr;
+            --remaining;
+        }
+#else
+        for (uint32_t ix = 0; ix < matrix->rows * matrix->cols; ix++) {
+            matrix->buffer[ix] = (matrix->buffer[ix] * scale) + add;
+        }
+#endif
+
+        return EIDSP_OK;
+    }
+
     /**
      * Calculate the root mean square of a matrix, one per row
      * @param matrix Matrix of size (MxN)
@@ -810,9 +964,9 @@ public:
         }
 
         for (size_t row = 0; row < matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
+#if EIDSP_USE_HW_MATH
             float rms_result;
-            arm_rms_f32(matrix->buffer + (row * matrix->cols), matrix->cols, &rms_result);
+            hw_rms_array(matrix->buffer + (row * matrix->cols), matrix->cols, &rms_result);
             output_matrix->buffer[row] = rms_result;
 #else
             float sum = 0.0;
@@ -841,9 +995,9 @@ public:
         }
 
         for (size_t row = 0; row < input_matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
+#if EIDSP_USE_HW_MATH
             float mean;
-            arm_mean_f32(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &mean);
+            hw_mean_array(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &mean);
             output_matrix->buffer[row] = mean;
 #else
             float sum = 0.0f;
@@ -900,10 +1054,6 @@ public:
      * @returns 0 if OK
      */
     static int std_axis0(matrix_t *input_matrix, matrix_t *output_matrix) {
-#if EIDSP_USE_CMSIS_DSP
-        return std_axis0_CMSIS(input_matrix, output_matrix);
-#else
-
         if (input_matrix->cols != output_matrix->rows) {
             EIDSP_ERR(EIDSP_MATRIX_SIZE_MISMATCH);
         }
@@ -911,6 +1061,10 @@ public:
         if (output_matrix->cols != 1) {
             EIDSP_ERR(EIDSP_MATRIX_SIZE_MISMATCH);
         }
+
+#if EIDSP_USE_HW_MATH
+        return hw_std_axis0(input_matrix, output_matrix);
+#else
 
         for (size_t col = 0; col < input_matrix->cols; col++) {
             float sum = 0.0f;
@@ -949,11 +1103,10 @@ public:
         }
 
         for (size_t row = 0; row < input_matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
-            float min;
-            uint32_t ix;
-            arm_min_f32(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &min, &ix);
-            output_matrix->buffer[row] = min;
+#if EIDSP_USE_HW_MATH
+            float minv;
+            hw_min_array(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &minv);
+            output_matrix->buffer[row] = minv;
 #else
             float min = FLT_MAX;
 
@@ -985,11 +1138,10 @@ public:
         }
 
         for (size_t row = 0; row < input_matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
-            float max;
-            uint32_t ix;
-            arm_max_f32(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &max, &ix);
-            output_matrix->buffer[row] = max;
+#if EIDSP_USE_HW_MATH
+            float maxv;
+            hw_max_array(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &maxv);
+            output_matrix->buffer[row] = maxv;
 #else
             float max = -FLT_MAX;
 
@@ -1021,12 +1173,10 @@ public:
         }
 
         for (size_t row = 0; row < input_matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
-            float std;
-            float var;
-            cmsis_arm_variance(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, &var);
-            arm_sqrt_f32(var, &std);
-            output_matrix->buffer[row] = std;
+#if EIDSP_USE_HW_MATH
+            float stdv;
+            hw_stdev_array(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, &stdv);
+            output_matrix->buffer[row] = stdv;
 #else
             float sum = 0.0f;
 
@@ -1065,27 +1215,10 @@ public:
         }
 
         for (size_t row = 0; row < input_matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
-            float mean;
-            float var;
-
-            // Calculate the mean & variance
-            arm_mean_f32(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &mean);
-            cmsis_arm_variance(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, &var);
-
-            // Calculate m_3
-            float m_3;
-            cmsis_arm_third_moment(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, mean, &m_3);
-
-            // Calculate (variance)^(3/2)
-            arm_sqrt_f32(var * var * var, &var);
-
-            // Calculate skew = (m_3) / (variance)^(3/2)
-            if (var == 0.0f) {
-                output_matrix->buffer[row] = 0.0f;
-            } else {
-                output_matrix->buffer[row] = m_3 / var;
-            }
+#if EIDSP_USE_HW_MATH
+            float skewv;
+            hw_skew_array(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, &skewv);
+            output_matrix->buffer[row] = skewv;
 #else
             float sum = 0.0f;
             float mean;
@@ -1138,25 +1271,10 @@ public:
         }
 
         for (size_t row = 0; row < input_matrix->rows; row++) {
-#if EIDSP_USE_CMSIS_DSP
-            float mean;
-            float var;
-
-            // Calculate mean & variance
-            arm_mean_f32(input_matrix->buffer + (row * input_matrix->cols), input_matrix->cols, &mean);
-            cmsis_arm_variance(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, &var);
-
-            // Calculate m_4
-            float m_4;
-            cmsis_arm_fourth_moment(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, mean, &m_4);
-
-            // Calculate Fisher kurtosis = (m_4 / variance^2) - 3
-            var = var * var;
-            if (var == 0.0f) {
-                output_matrix->buffer[row] = -3.0f;
-            } else {
-                output_matrix->buffer[row] = (m_4 / var) - 3.0f;
-            }
+#if EIDSP_USE_HW_MATH
+            float kurtv;
+            hw_kurtosis_array(&input_matrix->buffer[(row * input_matrix->cols)], input_matrix->cols, &kurtv);
+            output_matrix->buffer[row] = kurtv;
 #else
             // Calculate the mean
             float mean = 0.0f;
@@ -1212,64 +1330,19 @@ public:
             EIDSP_ERR(EIDSP_BUFFER_SIZE_MISMATCH);
         }
 
-        // truncate if needed
-        if (src_size > n_fft) {
-            src_size = n_fft;
-        }
+        fft_complex_t *fft_output = NULL;
+        auto ptr = EI_MAKE_TRACKED_POINTER(fft_output, n_fft_out_features);
+        EI_ERR_AND_RETURN_ON_NULL(fft_output, EIDSP_OUT_OF_MEM);
 
-        // declare input and output arrays
-        EI_DSP_MATRIX(fft_input, 1, n_fft);
-        if (!fft_input.buffer) {
-            EIDSP_ERR(EIDSP_OUT_OF_MEM);
-        }
-
-        // copy from src to fft_input
-        memcpy(fft_input.buffer, src, src_size * sizeof(float));
-        // pad to the rigth with zeros
-        memset(fft_input.buffer + src_size, 0, (n_fft - src_size) * sizeof(kiss_fft_scalar));
-
-#if EIDSP_USE_CMSIS_DSP
-        if (n_fft != 32 && n_fft != 64 && n_fft != 128 && n_fft != 256 &&
-            n_fft != 512 && n_fft != 1024 && n_fft != 2048 && n_fft != 4096) {
-            int ret = software_rfft(fft_input.buffer, output, n_fft, n_fft_out_features);
-            if (ret != EIDSP_OK) {
-                EIDSP_ERR(ret);
-            }
-        }
-        else {
-            // hardware acceleration only works for the powers above...
-            arm_rfft_fast_instance_f32 rfft_instance;
-            int status = cmsis_rfft_init_f32(&rfft_instance, n_fft);
-            if (status != ARM_MATH_SUCCESS) {
-                return status;
-            }
-
-            EI_DSP_MATRIX(fft_output, 1, n_fft);
-            if (!fft_output.buffer) {
-                EIDSP_ERR(EIDSP_OUT_OF_MEM);
-            }
-
-            arm_rfft_fast_f32(&rfft_instance, fft_input.buffer, fft_output.buffer, 0);
-
-            output[0] = fft_output.buffer[0];
-            output[n_fft_out_features - 1] = fft_output.buffer[1];
-
-            size_t fft_output_buffer_ix = 2;
-            for (size_t ix = 1; ix < n_fft_out_features - 1; ix += 1) {
-                float rms_result;
-                arm_rms_f32(fft_output.buffer + fft_output_buffer_ix, 2, &rms_result);
-                output[ix] = rms_result * sqrt(2);
-
-                fft_output_buffer_ix += 2;
-            }
-        }
-#else
-        int ret = software_rfft(fft_input.buffer, output, n_fft, n_fft_out_features);
+        int ret = rfft(src, src_size, fft_output, n_fft_out_features, n_fft);
         if (ret != EIDSP_OK) {
-            EIDSP_ERR(ret);
+            return ret;
         }
-#endif
 
+        // Calculate magnitude from complex values
+        for (size_t ix = 0; ix < n_fft_out_features; ix++) {
+            output[ix] = sqrt(fft_output[ix].r * fft_output[ix].r + fft_output[ix].i * fft_output[ix].i);
+        }
         return EIDSP_OK;
     }
 
@@ -1295,66 +1368,24 @@ public:
             src_size = n_fft;
         }
 
-        // declare input and output arrays
-        float *fft_input_buffer = NULL;
-        if (src_size == n_fft) {
-            fft_input_buffer = (float*)src;
-        }
-
-        EI_DSP_MATRIX_B(fft_input, 1, n_fft, fft_input_buffer);
+        // Unfortunately, arm fft (at least) modifies the input buffer AND does not work in place
+        // So we have to copy the input to a new buffer
+        EI_DSP_MATRIX(fft_input, 1, n_fft);
         if (!fft_input.buffer) {
             EIDSP_ERR(EIDSP_OUT_OF_MEM);
         }
 
-        if (!fft_input_buffer) {
-            // copy from src to fft_input
-            memcpy(fft_input.buffer, src, src_size * sizeof(float));
-            // pad to the rigth with zeros
-            memset(fft_input.buffer + src_size, 0, (n_fft - src_size) * sizeof(float));
+        // If the buffer wasn't assigned to source above, let's copy and pad
+        // copy from src to fft_input
+        memcpy(fft_input.buffer, src, src_size * sizeof(float));
+        // pad to the rigth with zeros
+        memset(fft_input.buffer + src_size, 0, (n_fft - src_size) * sizeof(float));
+
+        auto res = ei::fft::hw_r2c_fft(fft_input.buffer, output, n_fft);
+        if (handle_fft_hw_failure(res, n_fft)) {
+            // fallback to software
+            return software_rfft(fft_input.buffer, output, n_fft, n_fft_out_features);
         }
-
-#if EIDSP_USE_CMSIS_DSP
-        if (n_fft != 32 && n_fft != 64 && n_fft != 128 && n_fft != 256 &&
-            n_fft != 512 && n_fft != 1024 && n_fft != 2048 && n_fft != 4096) {
-            int ret = software_rfft(fft_input.buffer, output, n_fft, n_fft_out_features);
-            if (ret != EIDSP_OK) {
-                EIDSP_ERR(ret);
-            }
-        }
-        else {
-            // hardware acceleration only works for the powers above...
-            arm_rfft_fast_instance_f32 rfft_instance;
-            int status = cmsis_rfft_init_f32(&rfft_instance, n_fft);
-            if (status != ARM_MATH_SUCCESS) {
-                return status;
-            }
-
-            EI_DSP_MATRIX(fft_output, 1, n_fft);
-            if (!fft_output.buffer) {
-                EIDSP_ERR(EIDSP_OUT_OF_MEM);
-            }
-
-            arm_rfft_fast_f32(&rfft_instance, fft_input.buffer, fft_output.buffer, 0);
-
-            output[0].r = fft_output.buffer[0];
-            output[0].i = 0.0f;
-            output[n_fft_out_features - 1].r = fft_output.buffer[1];
-            output[n_fft_out_features - 1].i = 0.0f;
-
-            size_t fft_output_buffer_ix = 2;
-            for (size_t ix = 1; ix < n_fft_out_features - 1; ix += 1) {
-                output[ix].r = fft_output.buffer[fft_output_buffer_ix];
-                output[ix].i = fft_output.buffer[fft_output_buffer_ix + 1];
-
-                fft_output_buffer_ix += 2;
-            }
-        }
-#else
-        int ret = software_rfft(fft_input.buffer, output, n_fft, n_fft_out_features);
-        if (ret != EIDSP_OK) {
-            EIDSP_ERR(ret);
-        }
-#endif
 
         return EIDSP_OK;
     }
@@ -1439,94 +1470,30 @@ public:
     }
 
     /**
-     * Convert an int32_t buffer into a float buffer, maps to -1..1
-     * @param input
-     * @param output
-     * @param length
-     * @returns 0 if OK
-     */
-    static int int32_to_float(const EIDSP_i32 *input, float *output, size_t length) {
-#if EIDSP_USE_CMSIS_DSP
-        arm_q31_to_float((q31_t *)input, output, length);
-#else
-        for (size_t ix = 0; ix < length; ix++) {
-            output[ix] = (float)(input[ix]) / 2147483648.f;
-        }
-#endif
-        return EIDSP_OK;
-    }
-
-    /**
-     * Convert an float buffer into a fixedpoint 32 bit buffer, input values are
-     * limited between -1 and 1
-     * @param input
-     * @param output
-     * @param length
-     * @returns 0 if OK
-     */
-    static int float_to_int32(const float *input, EIDSP_i32 *output, size_t length) {
-#if EIDSP_USE_CMSIS_DSP
-        arm_float_to_q31((float *)input, (q31_t *)output, length);
-#else
-        for (size_t ix = 0; ix < length; ix++) {
-            output[ix] = (EIDSP_i32)saturate((int64_t)(input[ix] * 2147483648.f), 32);
-        }
-#endif
-        return EIDSP_OK;
-    }
-
-    /**
-     * Convert an int16_t buffer into a float buffer, maps to -1..1
+     * Convert an int16_t buffer into a float buffer
      * @param input
      * @param output
      * @param length
      * @returns 0 if OK
      */
     static int int16_to_float(const EIDSP_i16 *input, float *output, size_t length) {
-#if EIDSP_USE_CMSIS_DSP
-        arm_q15_to_float((q15_t *)input, output, length);
-#else
         for (size_t ix = 0; ix < length; ix++) {
-            output[ix] = (float)(input[ix]) / 32768.f;
+            output[ix] = static_cast<float>((input[ix]));
         }
-#endif
         return EIDSP_OK;
     }
 
     /**
-     * Convert an float buffer into a fixedpoint 16 bit buffer, input values are
-     * limited between -1 and 1
-     * @param input
-     * @param output
-     * @param length
-     * @returns 0 if OK
-     */
-    static int float_to_int16(const float *input, EIDSP_i16 *output, size_t length) {
-#if EIDSP_USE_CMSIS_DSP
-        arm_float_to_q15((float *)input, output, length);
-#else
-        for (size_t ix = 0; ix < length; ix++) {
-            output[ix] = (EIDSP_i16)saturate((int32_t)(input[ix] * 32768.f), 16);
-        }
-#endif
-        return EIDSP_OK;
-    }
-
-    /**
-     * Convert an int8_t buffer into a float buffer, maps to -1..1
+     * Convert an int8_t buffer into a float buffer
      * @param input
      * @param output
      * @param length
      * @returns 0 if OK
      */
     static int int8_to_float(const EIDSP_i8 *input, float *output, size_t length) {
-#if EIDSP_USE_CMSIS_DSP
-        arm_q7_to_float((q7_t *)input, output, length);
-#else
         for (size_t ix = 0; ix < length; ix++) {
-            output[ix] = (float)(input[ix]) / 128;
+            output[ix] = static_cast<float>((input[ix]));
         }
-#endif
         return EIDSP_OK;
     }
 
@@ -1559,35 +1526,92 @@ public:
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstrict-aliasing"
 #endif
+
     /**
      * > 50% faster then the math.h log() function
      * in return for a small loss in accuracy (0.00001 average diff with log())
-     * From: https://stackoverflow.com/questions/39821367/very-fast-approximate-logarithm-natural-log-function-in-c/39822314#39822314
-     * Licensed under the CC BY-SA 3.0
+     * Based on https://forums.developer.nvidia.com/t/faster-and-more-accurate-implementation-of-logf/40632
+     * Licensed under the 2-clause BSD license
+     *
+     *   Copyright (c) 2015-2023, Norbert Juffa
+     *   All rights reserved.
+     *
+     *   Redistribution and use in source and binary forms, with or without
+     *   modification, are permitted provided that the following conditions
+     *   are met:
+     *
+     *   1. Redistributions of source code must retain the above copyright
+     *       notice, this list of conditions and the following disclaimer.
+     *
+     *   2. Redistributions in binary form must reproduce the above copyright
+     *       notice, this list of conditions and the following disclaimer in the
+     *       documentation and/or other materials provided with the distribution.
+     *
+     *   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+     *   "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+     *   LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+     *   A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+     *   HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+     *   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+     *   LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+     *   DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+     *   THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+     *   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+     *   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+     *
      * @param a Input number
      * @returns Natural log value of a
      */
     __attribute__((always_inline)) static inline float log(float a)
     {
-        int32_t g;
-        memcpy(&g, &a, sizeof g);
+        int32_t g = (int32_t) * ((int32_t *)&a);
         int32_t e = (g - 0x3f2aaaab) & 0xff800000;
         g = g - e;
-        float m;
-        memcpy(&m, &g, sizeof m);
+        float m = (float) * ((float *)&g);
         float i = (float)e * 1.19209290e-7f; // 0x1.0p-23
         /* m in [2/3, 4/3] */
         float f = m - 1.0f;
         float s = f * f;
         /* Compute log1p(f) for f in [-1/3, 1/3] */
+#if (EIDSP_USE_CMSIS_DSP) && ((defined (__FPU_PRESENT) && (__FPU_PRESENT == 1U)) && \
+     (defined (__FPU_USED   ) && (__FPU_USED    == 1U))) // potential issue on fmaf on arm gcc
+        float r;
+        __ASM volatile (
+            "vfma.f32 %0, %1, %2\n"
+            : "=t"(r)
+            : "t"(0.230836749f), "t"(f), "0"(-0.279208571f)
+        ); // 0x1.d8c0f0p-3, -0x1.1de8dap-2
+        float t;
+        __ASM volatile (
+            "vfma.f32 %0, %1, %2\n"
+            : "=t"(t)
+            : "t"(0.331826031f), "t"(f), "0"(-0.498910338f)
+        );  // 0x1.53ca34p-2, -0x1.fee25ap-2
+        __ASM volatile (
+            "vfma.f32 %0, %1, %2\n"
+            : "=t"(r)
+            : "t"(r), "t"(s), "0"(t)
+        );
+        __ASM volatile (
+            "vfma.f32 %0, %1, %2\n"
+            : "=t"(r)
+            : "t"(r), "t"(s), "0"(f)
+        );
+        __ASM volatile (
+            "vfma.f32 %0, %1, %2\n"
+            : "=t"(r)
+            : "t"(i), "t"(0.693147182f), "0"(r)
+        );
+#else
         float r = fmaf(0.230836749f, f, -0.279208571f); // 0x1.d8c0f0p-3, -0x1.1de8dap-2
         float t = fmaf(0.331826031f, f, -0.498910338f); // 0x1.53ca34p-2, -0x1.fee25ap-2
         r = fmaf(r, s, t);
         r = fmaf(r, s, f);
         r = fmaf(i, 0.693147182f, r); // 0x1.62e430p-1 // log(2)
-
+#endif
         return r;
     }
+    /* End of 2-clause BSD licensed code */
 
     /**
      * Fast log10 and log2 functions, significantly faster than the ones from math.h (~6x for log10 on M4F)
@@ -1760,39 +1784,9 @@ public:
         return EIDSP_OK;
     }
 
-    static int software_rfft(float *fft_input, float *output, size_t n_fft, size_t n_fft_out_features) {
-        kiss_fft_cpx *fft_output = (kiss_fft_cpx*)ei_dsp_malloc(n_fft_out_features * sizeof(kiss_fft_cpx));
-        if (!fft_output) {
-            EIDSP_ERR(EIDSP_OUT_OF_MEM);
-        }
-
-        size_t kiss_fftr_mem_length;
-
-        // create fftr context
-        kiss_fftr_cfg cfg = kiss_fftr_alloc(n_fft, 0, NULL, NULL, &kiss_fftr_mem_length);
-        if (!cfg) {
-            ei_dsp_free(fft_output, n_fft_out_features * sizeof(kiss_fft_cpx));
-            EIDSP_ERR(EIDSP_OUT_OF_MEM);
-        }
-
-        ei_dsp_register_alloc(kiss_fftr_mem_length, cfg);
-
-        // execute the rfft operation
-        kiss_fftr(cfg, fft_input, fft_output);
-
-        // and write back to the output
-        for (size_t ix = 0; ix < n_fft_out_features; ix++) {
-            output[ix] = sqrt(pow(fft_output[ix].r, 2) + pow(fft_output[ix].i, 2));
-        }
-
-        ei_dsp_free(cfg, kiss_fftr_mem_length);
-        ei_dsp_free(fft_output, n_fft_out_features * sizeof(kiss_fft_cpx));
-
-        return EIDSP_OK;
-    }
-
     static int software_rfft(float *fft_input, fft_complex_t *output, size_t n_fft, size_t n_fft_out_features)
     {
+    #if EIDSP_INCLUDE_KISSFFT || !defined(EIDSP_INCLUDE_KISSFFT)
         // create fftr context
         size_t kiss_fftr_mem_length;
 
@@ -1809,6 +1803,9 @@ public:
         ei_dsp_free(cfg, kiss_fftr_mem_length);
 
         return EIDSP_OK;
+    #else
+        return EIDSP_NOT_SUPPORTED;
+    #endif
     }
 
     static int signal_get_data(const float *in_buffer, size_t offset, size_t length, float *out_ptr)
@@ -1816,261 +1813,6 @@ public:
         memcpy(out_ptr, in_buffer + offset, length * sizeof(float));
         return 0;
     }
-
-    static int signal_get_data_i16(int16_t *in_buffer, size_t offset, size_t length, int16_t *out_ptr)
-    {
-        memcpy(out_ptr, in_buffer + offset, length * sizeof(int16_t));
-        return 0;
-    }
-
-#if EIDSP_USE_CMSIS_DSP
-    /**
-     * @brief      The CMSIS std variance function with the same behaviour as the NumPy
-     * implementation
-     * @details    Variance in CMSIS version is calculated using fSum / (float32_t)(blockSize - 1)
-     * @param[in]  pSrc       Pointer to float block
-     * @param[in]  blockSize  Number of floats in block
-     * @param      pResult    The variance
-     */
-    static void cmsis_arm_variance(const float32_t *pSrc, uint32_t blockSize, float32_t *pResult)
-    {
-        uint32_t blkCnt;
-        float32_t sum = 0.0f;
-        float32_t fSum = 0.0f;
-        float32_t fMean, fValue;
-        const float32_t *pInput = pSrc;
-
-        if (blockSize <= 1U) {
-            *pResult = 0;
-            return;
-        }
-        blkCnt = blockSize >> 2U;
-
-        while (blkCnt > 0U) {
-            sum += *pInput++;
-            sum += *pInput++;
-            sum += *pInput++;
-            sum += *pInput++;
-            blkCnt--;
-        }
-
-        /* Loop unrolling: Compute remaining outputs */
-        blkCnt = blockSize % 0x4U;
-
-        while (blkCnt > 0U) {
-            sum += *pInput++;
-            blkCnt--;
-        }
-
-        fMean = sum / (float32_t)blockSize;
-
-        pInput = pSrc;
-
-        /* Loop unrolling: Compute 4 outputs at a time */
-        blkCnt = blockSize >> 2U;
-
-        while (blkCnt > 0U) {
-            fValue = *pInput++ - fMean;
-            fSum += fValue * fValue;
-            fValue = *pInput++ - fMean;
-            fSum += fValue * fValue;
-            fValue = *pInput++ - fMean;
-            fSum += fValue * fValue;
-            fValue = *pInput++ - fMean;
-            fSum += fValue * fValue;
-            blkCnt--;
-        }
-
-        /* Loop unrolling: Compute remaining outputs */
-        blkCnt = blockSize % 0x4U;
-
-        while (blkCnt > 0U) {
-            fValue = *pInput++ - fMean;
-            fSum += fValue * fValue;
-            blkCnt--;
-        }
-
-        /* Variance */
-        *pResult = fSum / (float32_t)(blockSize);
-    }
-
-    /**
-     * @brief      Copy of the numpy version explicitely using the CMSIS lib
-     *             for STD and Matrix transpose
-     * @param      input_matrix   The input matrix
-     * @param      output_matrix  The output matrix
-     *
-     * @return     EIDSP error
-     */
-    static int std_axis0_CMSIS(matrix_t *input_matrix, matrix_t *output_matrix)
-    {
-        arm_matrix_instance_f32 arm_in_matrix, arm_transposed_matrix;
-
-        if (input_matrix->cols != output_matrix->rows) {
-            EIDSP_ERR(EIDSP_MATRIX_SIZE_MISMATCH);
-        }
-
-        if (output_matrix->cols != 1) {
-            EIDSP_ERR(EIDSP_MATRIX_SIZE_MISMATCH);
-        }
-
-        /* Copy input matrix to arm matrix */
-        arm_in_matrix.numRows = input_matrix->rows;
-        arm_in_matrix.numCols = input_matrix->cols;
-        arm_in_matrix.pData = &input_matrix->buffer[0];
-        /* Create transposed matrix */
-        arm_transposed_matrix.numRows = input_matrix->cols;
-        arm_transposed_matrix.numCols = input_matrix->rows;
-        arm_transposed_matrix.pData = (float *)ei_calloc(input_matrix->cols * input_matrix->rows * sizeof(float), 1);
-
-        if (arm_transposed_matrix.pData == NULL) {
-            EIDSP_ERR(EIDSP_OUT_OF_MEM);
-        }
-
-        int ret = arm_mat_trans_f32(&arm_in_matrix, &arm_transposed_matrix);
-        if (ret != EIDSP_OK) {
-            EIDSP_ERR(ret);
-        }
-
-        for (size_t row = 0; row < arm_transposed_matrix.numRows; row++) {
-            float std;
-            float var;
-
-            cmsis_arm_variance(arm_transposed_matrix.pData + (row * arm_transposed_matrix.numCols),
-                               arm_transposed_matrix.numCols, &var);
-            arm_sqrt_f32(var, &std);
-
-            output_matrix->buffer[row] = std;
-        }
-
-        ei_free(arm_transposed_matrix.pData);
-
-        return EIDSP_OK;
-    }
-
-    /**
-     * @brief      A copy of the CMSIS power function, adapted to calculate the third central moment
-     * @details    Calculates the sum of cubes of a block with the mean value subtracted.
-     * @param[in]  pSrc       Pointer to float block
-     * @param[in]  blockSize  Number of floats in block
-     * @param[in]  mean       The mean to subtract from each value before cubing
-     * @param      pResult    The third central moment of the input
-     */
-    static void cmsis_arm_third_moment(const float32_t * pSrc, uint32_t blockSize, float32_t mean, float32_t * pResult)
-    {
-        uint32_t blkCnt;
-        float32_t sum = 0.0f;
-        float32_t in;
-
-        /* Loop unrolling: Compute 4 outputs at a time */
-        blkCnt = blockSize >> 2U;
-
-        while (blkCnt > 0U) {
-
-            /* Compute Power and store result in a temporary variable, sum. */
-            in = *pSrc++;
-            in = in - mean;
-            sum += in * in * in;
-
-            in = *pSrc++;
-            in = in - mean;
-            sum += in * in * in;
-
-            in = *pSrc++;
-            in = in - mean;
-            sum += in * in * in;
-
-            in = *pSrc++;
-            in = in - mean;
-            sum += in * in * in;
-
-            /* Decrement loop counter */
-            blkCnt--;
-        }
-
-        /* Loop unrolling: Compute remaining outputs */
-        blkCnt = blockSize % 0x4U;
-
-        while (blkCnt > 0U) {
-            /* Compute Power and store result in a temporary variable, sum. */
-            in = *pSrc++;
-            in = in - mean;
-            sum += in * in * in;
-
-            /* Decrement loop counter */
-            blkCnt--;
-        }
-
-        sum = sum / blockSize;
-        /* Store result to destination */
-        *pResult = sum;
-    }
-
-    /**
-     * @brief      A copy of the CMSIS power function, adapted to calculate the fourth central moment
-     * @details    Calculates the sum of fourth powers of a block with the mean value subtracted.
-     * @param[in]  pSrc       Pointer to float block
-     * @param[in]  blockSize  Number of floats in block
-     * @param[in]  mean       The mean to subtract from each value before calculating fourth power
-     * @param      pResult    The fourth central moment of the input
-     */
-    static void cmsis_arm_fourth_moment(const float32_t * pSrc, uint32_t blockSize, float32_t mean, float32_t * pResult)
-    {
-        uint32_t blkCnt;
-        float32_t sum = 0.0f;
-        float32_t in;
-
-        /* Loop unrolling: Compute 4 outputs at a time */
-        blkCnt = blockSize >> 2U;
-
-        while (blkCnt > 0U) {
-
-            /* Compute Power and store result in a temporary variable, sum. */
-            in = *pSrc++;
-            in = in - mean;
-            float square;
-            square = in * in;
-            sum += square * square;
-
-            in = *pSrc++;
-            in = in - mean;
-            square = in * in;
-            sum += square * square;
-
-            in = *pSrc++;
-            in = in - mean;
-            square = in * in;
-            sum += square * square;
-
-            in = *pSrc++;
-            in = in - mean;
-            square = in * in;
-            sum += square * square;
-
-            /* Decrement loop counter */
-            blkCnt--;
-        }
-
-        /* Loop unrolling: Compute remaining outputs */
-        blkCnt = blockSize % 0x4U;
-
-        while (blkCnt > 0U) {
-            /* Compute Power and store result in a temporary variable, sum. */
-            in = *pSrc++;
-            in = in - mean;
-            float square;
-            square = in * in;
-            sum += square * square;
-
-            /* Decrement loop counter */
-            blkCnt--;
-        }
-
-        sum = sum / blockSize;
-        /* Store result to destination */
-        *pResult = sum;
-    }
-#endif // EIDSP_USE_CMSIS_DSP
 
     static uint8_t count_leading_zeros(uint32_t data)
     {
@@ -2086,224 +1828,6 @@ public:
       }
       return count;
     }
-
-    static void sqrt_q15(int16_t in, int16_t *pOut)
-    {
-        int32_t bits_val1;
-        int16_t number, temp1, var1, signBits1, half;
-        float temp_float1;
-        union {
-            int32_t fracval;
-            float floatval;
-        } tempconv;
-
-        number = in;
-
-        /* If the input is a positive number then compute the signBits. */
-        if (number > 0) {
-            signBits1 = count_leading_zeros(number) - 17;
-
-            /* Shift by the number of signBits1 */
-            if ((signBits1 % 2) == 0) {
-                number = number << signBits1;
-            } else {
-                number = number << (signBits1 - 1);
-            }
-
-            /* Calculate half value of the number */
-            half = number >> 1;
-            /* Store the number for later use */
-            temp1 = number;
-
-            /* Convert to float */
-            temp_float1 = number * 3.051757812500000e-005f;
-            /* Store as integer */
-            tempconv.floatval = temp_float1;
-            bits_val1 = tempconv.fracval;
-            /* Subtract the shifted value from the magic number to give intial guess */
-            bits_val1 = 0x5f3759df - (bits_val1 >> 1); /* gives initial guess */
-            /* Store as float */
-            tempconv.fracval = bits_val1;
-            temp_float1 = tempconv.floatval;
-            /* Convert to integer format */
-            var1 = (int32_t)(temp_float1 * 16384);
-
-            /* 1st iteration */
-            var1 =
-                ((int16_t)(
-                    (int32_t)var1 *
-                        (0x3000 -
-                         ((int16_t)((((int16_t)(((int32_t)var1 * var1) >> 15)) * (int32_t)half) >> 15))) >>
-                    15))
-                << 2;
-            /* 2nd iteration */
-            var1 =
-                ((int16_t)(
-                    (int32_t)var1 *
-                        (0x3000 -
-                         ((int16_t)((((int16_t)(((int32_t)var1 * var1) >> 15)) * (int32_t)half) >> 15))) >>
-                    15))
-                << 2;
-            /* 3rd iteration */
-            var1 =
-                ((int16_t)(
-                    (int32_t)var1 *
-                        (0x3000 -
-                         ((int16_t)((((int16_t)(((int32_t)var1 * var1) >> 15)) * (int32_t)half) >> 15))) >>
-                    15))
-                << 2;
-
-            /* Multiply the inverse square root with the original value */
-            var1 = ((int16_t)(((int32_t)temp1 * var1) >> 15)) << 1;
-
-            /* Shift the output down accordingly */
-            if ((signBits1 % 2) == 0) {
-                var1 = var1 >> (signBits1 / 2);
-            } else {
-                var1 = var1 >> ((signBits1 - 1) / 2);
-            }
-            *pOut = var1;
-        }
-        /* If the number is a negative number then store zero as its square root value */
-        else {
-            *pOut = 0;
-        }
-    }
-
-#if EIDSP_USE_CMSIS_DSP
-    /**
-     * Initialize a CMSIS-DSP fast rfft structure
-     * We do it this way as this means we can compile out fast_init calls which hints the compiler
-     * to which tables can be removed
-     */
-    static int cmsis_rfft_init_f32(arm_rfft_fast_instance_f32 *rfft_instance, const size_t n_fft)
-    {
-// ARM cores (ex M55) with Helium extensions (MVEF) need special treatment (Issue 2843)
-#if EI_CLASSIFIER_HAS_FFT_INFO == 1 && !defined(ARM_MATH_MVEF) && !defined(EI_CLASSIFIER_LOAD_ALL_FFTS)
-        arm_status status;
-        switch (n_fft) {
-#if EI_CLASSIFIER_LOAD_FFT_32 == 1
-            case 32: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 16U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len16.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len16.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len16.pTwiddle;
-                rfft_instance->fftLenRFFT = 32U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_32;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_64 == 1
-            case 64: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 32U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len32.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len32.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len32.pTwiddle;
-                rfft_instance->fftLenRFFT = 64U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_64;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_128 == 1
-            case 128: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 64U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len64.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len64.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len64.pTwiddle;
-                rfft_instance->fftLenRFFT = 128U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_128;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_256 == 1
-            case 256: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 128U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len128.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len128.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len128.pTwiddle;
-                rfft_instance->fftLenRFFT = 256U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_256;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_512 == 1
-            case 512: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 256U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len256.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len256.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len256.pTwiddle;
-                rfft_instance->fftLenRFFT = 512U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_512;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_1024 == 1
-            case 1024: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 512U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len512.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len512.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len512.pTwiddle;
-                rfft_instance->fftLenRFFT = 1024U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_1024;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_2048 == 1
-            case 2048: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 1024U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len1024.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len1024.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len1024.pTwiddle;
-                rfft_instance->fftLenRFFT = 2048U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_2048;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-#if EI_CLASSIFIER_LOAD_FFT_4096 == 1
-            case 4096: {
-                arm_cfft_instance_f32 *S = &(rfft_instance->Sint);
-                S->fftLen = 2048U;
-                S->pTwiddle = NULL;
-                S->bitRevLength = arm_cfft_sR_f32_len2048.bitRevLength;
-                S->pBitRevTable = arm_cfft_sR_f32_len2048.pBitRevTable;
-                S->pTwiddle = arm_cfft_sR_f32_len2048.pTwiddle;
-                rfft_instance->fftLenRFFT = 4096U;
-                rfft_instance->pTwiddleRFFT = (float32_t *) twiddleCoef_rfft_4096;
-                status = ARM_MATH_SUCCESS;
-                break;
-            }
-#endif
-            default:
-                return EIDSP_FFT_TABLE_NOT_LOADED;
-        }
-
-        return status;
-#else
-        return arm_rfft_fast_init_f32(rfft_instance, n_fft);
-#endif
-    }
-#endif // #if EIDSP_USE_CMSIS_DSP
 
     /**
      * Power spectrum of a frame
@@ -2352,9 +1876,10 @@ public:
         bool do_saved_point = false;
         size_t fft_out_size = fft_points / 2 + 1;
         float *fft_out;
-        ei_unique_ptr_t p_fft_out(nullptr, ei_free);
+        const size_t size = fft_out_size * sizeof(float);
+        ei_unique_ptr_t p_fft_out(nullptr, [size](void* ptr){ei::ei_dsp_free_func(ptr, size);});
         if (input_size < fft_points) {
-            fft_out = (float *)ei_calloc(fft_out_size, sizeof(float));
+            fft_out = (float *)ei_dsp_calloc(fft_out_size, sizeof(float));
             p_fft_out.reset(fft_out);
         }
         else {
@@ -2402,10 +1927,9 @@ public:
 
     static float variance(float *input, size_t size)
     {
-        // Use CMSIS either way.  Will fall back to straight C when needed
         float temp;
-#if EIDSP_USE_CMSIS_DSP
-        arm_var_f32(input, size, &temp);
+#if EIDSP_USE_HW_MATH
+        hw_variance(input, size, &temp);
 #else
         float mean = 0.0f;
         for (size_t i = 0; i < size; i++) {
@@ -2447,6 +1971,36 @@ public:
     static void zero_handling(matrix_t *input)
     {
         zero_handling(input->buffer, input->rows * input->cols);
+    }
+
+    /**
+     * This function handle the underflow float values.
+     * @param input Array
+     * @param input_size Size of array
+     * @param epsilon Smallest valid non-zero value
+     * @returns void
+     */
+    static void underflow_handling(float* input, size_t input_size, float epsilon = 1e-07f)
+    {
+        for (size_t ix = 0; ix < input_size; ix++) {
+            if (fabs(input[ix]) < epsilon) {
+                input[ix] = 0.0f;
+            }
+        }
+    }
+
+    /**
+     * @brief Scale an array. Supports in place!
+     *
+     * @param input Input array
+     * @param scale Scale factor
+     * @param output Output array
+     * @param size Size of the arrays
+     */
+    static void scale(float* input, float scale, float* output, size_t size) {
+        for (size_t ix = 0; ix < size; ix++) {
+            output[ix] = input[ix] * scale;
+        }
     }
 
     __attribute__((unused)) static void scale(fvec& v, float scale) {
@@ -2600,10 +2154,10 @@ public:
         return c;
     }
 
-    __attribute__((unused)) static fvec arrange(float start, float end, float step) {
+    __attribute__((unused)) static fvec arange(float start, float end, float step) {
         assert(start < end);
         assert(step > 0);
-        fvec v((size_t)((end - start) / step));
+        fvec v(::round((end - start) / step));
         for (size_t i = 0; i < v.size(); i++) {
             v[i] = start + i * step;
         }
@@ -2721,6 +2275,64 @@ public:
         return ret;
     }
 
+    /**
+     * @brief Multiply two arrays. Supports in place!
+     *
+     * @param x First array
+     * @param y Second array
+     * @param z Result array
+     * @param n Size of the arrays
+     */
+    static void mult(const float* x, const float* y, float* z, size_t n) {
+        for (size_t i = 0; i < n; i++) {
+            z[i] = x[i] * y[i];
+        }
+        // Test and move to header when merged: https://github.com/edgeimpulse/edgeimpulse/pull/13855
+        // arm_mult_f32(x, y, z, n);
+    }
+
+    /**
+     * @brief Add two arrays. Supports in place!
+     *
+     * @param x First array
+     * @param y Second array
+     * @param z Result array
+     * @param n Size of the arrays
+     */
+    static void add(const float* x, const float* y, float* z, size_t n) {
+        for (size_t i = 0; i < n; i++) {
+            z[i] = x[i] + y[i];
+        }
+    }
+
+private:
+    /**
+     * Helper function to handle FFT hardware acceleration failures and logging
+     * @param res Result code from hardware FFT attempt
+     * @param n_fft FFT size that was attempted
+     * @returns true if should fallback to software FFT
+     */
+    static bool handle_fft_hw_failure(int res, size_t n_fft) {
+        static bool first_time = true;
+        if (res == EIDSP_OK) {
+            return false;
+        }
+
+        // don't warn if we didn't include a DSP library
+        if (res != EIDSP_NO_HW_ACCEL && first_time) {
+            first_time = false; // only warn once
+            if (res == EIDSP_FFT_SIZE_NOT_SUPPORTED) {
+                EI_LOGI("HW RFFT failed, FFT size not supported. Must be a power of 2 between %d and %d, (size was %d)",
+                    ei::fft::MIN_FFT_SIZE, ei::fft::MAX_FFT_SIZE, (int)n_fft);
+            }
+            else {
+                EI_LOGI("HW RFFT failed, falling back to SW");
+            }
+        }
+        return true;
+    }
+
+
 };
 
 struct fmat {
@@ -2776,5 +2388,71 @@ struct fmat {
     }
 };
 } // namespace ei
+
+__attribute__((unused)) static bool find_mtx_by_idx(ei_feature_t* mtx, ei::matrix_t** matrix, uint32_t mtx_id, size_t mtx_size) {
+    for (uint32_t i = 0; i < mtx_size; i++) {
+        EI_LOGD("mtx[%d].blockId = %d\n", i, mtx[i].blockId);
+        if (mtx[i].matrix == NULL) {
+            EI_LOGD("Matrix is NULL\n");
+            continue;
+        }
+        if (mtx[i].blockId == mtx_id || mtx[i].blockId == 0) {
+            EI_LOGD("Found matrix with blockId %d\n", mtx[i].blockId);
+            *matrix = mtx[i].matrix;
+            return true;
+        }
+    }
+    EI_LOGD("Matrix not found\n");
+    return false;
+}
+
+__attribute__((unused)) static bool find_mtx_by_idx(ei_feature_t* mtx, ei::matrix_i8_t** matrix, uint32_t mtx_id, size_t mtx_size) {
+    for (uint32_t i = 0; i < mtx_size; i++) {
+        EI_LOGD("mtx[%d].blockId = %d\n", i, mtx[i].blockId);
+        if (mtx[i].matrix_i8 == NULL) {
+            EI_LOGD("Matrix is NULL\n");
+            continue;
+        }
+        if (mtx[i].blockId == mtx_id || mtx[i].blockId == 0) {
+            EI_LOGD("Found matrix with blockId %d\n", mtx[i].blockId);
+            *matrix = mtx[i].matrix_i8;
+            return true;
+        }
+    }
+    EI_LOGD("Matrix not found\n");
+    return false;
+}
+
+__attribute__((unused)) static bool find_mtx_by_idx(ei_feature_t* mtx, ei::matrix_u8_t** matrix, uint32_t mtx_id, size_t mtx_size) {
+    for (uint32_t i = 0; i < mtx_size; i++) {
+        EI_LOGD("mtx[%d].blockId = %d\n", i, mtx[i].blockId);
+        if (mtx[i].matrix_u8 == NULL) {
+            EI_LOGD("Matrix is NULL\n");
+            continue;
+        }
+        if (mtx[i].blockId == mtx_id || mtx[i].blockId == 0) {
+            EI_LOGD("Found matrix with blockId %d\n", mtx[i].blockId);
+            *matrix = mtx[i].matrix_u8;
+            return true;
+        }
+    }
+    EI_LOGD("Matrix not found\n");
+    return false;
+}
+
+__attribute__((unused)) static size_t get_feature_size(ei_feature_t* mtx, uint32_t ids_size, uint32_t* ids, size_t mtx_size) {
+    size_t feat_size = 0;
+    ei::matrix_t* matrix = NULL;
+    for (size_t i = 0; i < ids_size; i++) {
+        size_t cur_mtx = ids[i];
+
+        if (!find_mtx_by_idx(mtx, &matrix, cur_mtx, mtx_size)) {
+            ei_printf("ERR: Cannot find matrix with id %zu\n", cur_mtx);
+            return -1;
+        }
+        feat_size += matrix->rows * matrix->cols;
+    }
+    return feat_size;
+}
 
 #endif // _EIDSP_NUMPY_H_

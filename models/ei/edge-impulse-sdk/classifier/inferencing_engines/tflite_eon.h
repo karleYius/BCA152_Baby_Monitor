@@ -1,18 +1,35 @@
-/*
- * Copyright (c) 2022 EdgeImpulse Inc.
+/* The Clear BSD License
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- * http://www.apache.org/licenses/LICENSE-2.0
+ * Copyright (c) 2025 EdgeImpulse Inc.
+ * All rights reserved.
  *
- * Unless required by applicable law or agreed to in writing,
- * software distributed under the License is distributed on an "AS
- * IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
- * express or implied. See the License for the specific language
- * governing permissions and limitations under the License.
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted (subject to the limitations in the disclaimer
+ * below) provided that the following conditions are met:
  *
- * SPDX-License-Identifier: Apache-2.0
+ *   * Redistributions of source code must retain the above copyright notice,
+ *   this list of conditions and the following disclaimer.
+ *
+ *   * Redistributions in binary form must reproduce the above copyright
+ *   notice, this list of conditions and the following disclaimer in the
+ *   documentation and/or other materials provided with the distribution.
+ *
+ *   * Neither the name of the copyright holder nor the names of its
+ *   contributors may be used to endorse or promote products derived from this
+ *   software without specific prior written permission.
+ *
+ * NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+ * THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ * CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+ * PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+ * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+ * IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
  */
 
 #ifndef _EI_CLASSIFIER_INFERENCING_ENGINE_TFLITE_EON_H_
@@ -23,7 +40,6 @@
 #include "edge-impulse-sdk/tensorflow/lite/c/common.h"
 #include "edge-impulse-sdk/tensorflow/lite/kernels/internal/tensor_ctypes.h"
 #include "edge-impulse-sdk/classifier/ei_aligned_malloc.h"
-#include "edge-impulse-sdk/classifier/ei_fill_result_struct.h"
 #include "edge-impulse-sdk/classifier/ei_model_types.h"
 #include "edge-impulse-sdk/classifier/inferencing_engines/tflite_helper.h"
 #include "edge-impulse-sdk/classifier/ei_run_dsp.h"
@@ -42,18 +58,17 @@ static EI_IMPULSE_ERROR inference_tflite_setup(
     ei_learning_block_config_tflite_graph_t *block_config,
     uint64_t *ctx_start_us,
     TfLiteTensor* input,
-    TfLiteTensor* output,
-    TfLiteTensor* output_labels,
-    TfLiteTensor* output_scores,
+    TfLiteTensor** output_arg,
     ei_unique_ptr_t& p_tensor_arena) {
-
-    ei_config_tflite_eon_graph_t *graph_config = (ei_config_tflite_eon_graph_t*)block_config->graph_config;
 
     *ctx_start_us = ei_read_timer_us();
 
+    TfLiteTensor *outputs = *output_arg;
+    ei_config_tflite_eon_graph_t *graph_config = (ei_config_tflite_eon_graph_t*)block_config->graph_config;
+
     TfLiteStatus init_status = graph_config->model_init(ei_aligned_calloc);
     if (init_status != kTfLiteOk) {
-        ei_printf("Failed to allocate TFLite arena (error code %d)\n", init_status);
+        ei_printf("Failed to initialize the model (error code %d)\n", init_status);
         return EI_IMPULSE_TFLITE_ARENA_ALLOC_FAILED;
     }
 
@@ -63,17 +78,9 @@ static EI_IMPULSE_ERROR inference_tflite_setup(
     if (status != kTfLiteOk) {
         return EI_IMPULSE_TFLITE_ERROR;
     }
-    status = graph_config->model_output(block_config->output_data_tensor, output);
-    if (status != kTfLiteOk) {
-        return EI_IMPULSE_TFLITE_ERROR;
-    }
 
-    if (block_config->object_detection_last_layer == EI_CLASSIFIER_LAST_LAYER_SSD) {
-        status = graph_config->model_output(block_config->output_score_tensor, output_scores);
-        if (status != kTfLiteOk) {
-            return EI_IMPULSE_TFLITE_ERROR;
-        }
-        status = graph_config->model_output(block_config->output_labels_tensor, output_labels);
+    for (uint8_t i = 0; i < block_config->output_tensors_size; i++) {
+        status = graph_config->model_output(block_config->output_tensors_indices[i], &outputs[i]);
         if (status != kTfLiteOk) {
             return EI_IMPULSE_TFLITE_ERROR;
         }
@@ -96,37 +103,24 @@ static EI_IMPULSE_ERROR inference_tflite_setup(
  */
 static EI_IMPULSE_ERROR inference_tflite_run(
     const ei_impulse_t *impulse,
-    ei_config_tflite_eon_graph_t *config,
+    ei_learning_block_config_tflite_graph_t *block_config,
     uint64_t ctx_start_us,
-    TfLiteTensor* output,
-    TfLiteTensor* labels_tensor,
-    TfLiteTensor* scores_tensor,
+    TfLiteTensor** outputs,
     uint8_t* tensor_arena,
     ei_impulse_result_t *result,
     bool debug) {
 
-    if(config->model_invoke() != kTfLiteOk) {
+    ei_config_tflite_eon_graph_t *graph_config = (ei_config_tflite_eon_graph_t*)block_config->graph_config;
+
+    if (graph_config->model_invoke() != kTfLiteOk) {
         return EI_IMPULSE_TFLITE_ERROR;
     }
 
     uint64_t ctx_end_us = ei_read_timer_us();
 
     result->timing.classification_us = ctx_end_us - ctx_start_us;
-    result->timing.classification = (int)(result->timing.classification_us / 1000);
 
-    // Read the predicted y value from the model's output tensor
-    if (debug) {
-        ei_printf("Predictions (time: %d ms.):\n", result->timing.classification);
-    }
-
-    EI_IMPULSE_ERROR fill_res = fill_result_struct_from_output_tensor_tflite(
-        impulse, output, labels_tensor, scores_tensor, result, debug);
-
-    config->model_reset(ei_aligned_free);
-
-    if (fill_res != EI_IMPULSE_OK) {
-        return fill_res;
-    }
+    EI_LOGD("Predictions (time: %d ms.):\n", result->timing.classification);
 
     if (ei_run_impulse_check_canceled() == EI_IMPULSE_CANCELED) {
         return EI_IMPULSE_CANCELED;
@@ -150,9 +144,11 @@ EI_IMPULSE_ERROR run_nn_inference_from_dsp(
     matrix_t *output_matrix)
 {
     TfLiteTensor input;
-    TfLiteTensor output;
-    TfLiteTensor output_scores;
-    TfLiteTensor output_labels;
+    TfLiteTensor *outputs;
+
+    // allocate outputs
+    outputs = (TfLiteTensor*)ei_malloc(block_config->output_tensors_size * sizeof(TfLiteTensor));
+
     uint64_t ctx_start_us = ei_read_timer_us();
     ei_unique_ptr_t p_tensor_arena(nullptr, ei_aligned_free);
     ei_config_tflite_eon_graph_t *graph_config = (ei_config_tflite_eon_graph_t*)block_config->graph_config;
@@ -161,9 +157,7 @@ EI_IMPULSE_ERROR run_nn_inference_from_dsp(
         block_config,
         &ctx_start_us,
         &input,
-        &output,
-        &output_labels,
-        &output_scores,
+        &outputs,
         p_tensor_arena);
 
     if (init_res != EI_IMPULSE_OK) {
@@ -180,7 +174,7 @@ EI_IMPULSE_ERROR run_nn_inference_from_dsp(
         return EI_IMPULSE_TFLITE_ERROR;
     }
 
-    auto output_res = fill_output_matrix_from_tensor(&output, output_matrix);
+    auto output_res = fill_output_matrix_from_tensor(&outputs[0], output_matrix);
     if (output_res != EI_IMPULSE_OK) {
         return output_res;
     }
@@ -188,6 +182,7 @@ EI_IMPULSE_ERROR run_nn_inference_from_dsp(
     if (graph_config->model_reset(ei_aligned_free) != kTfLiteOk) {
         return EI_IMPULSE_TFLITE_ERROR;
     }
+    ei_free(outputs);
 
     return EI_IMPULSE_OK;
 }
@@ -203,7 +198,10 @@ EI_IMPULSE_ERROR run_nn_inference_from_dsp(
  */
 EI_IMPULSE_ERROR run_nn_inference(
     const ei_impulse_t *impulse,
-    ei::matrix_t *fmatrix,
+    ei_feature_t *fmatrix,
+    uint32_t learn_block_index,
+    uint32_t* input_block_ids,
+    uint32_t input_block_ids_size,
     ei_impulse_result_t *result,
     void *config_ptr,
     bool debug = false)
@@ -212,9 +210,10 @@ EI_IMPULSE_ERROR run_nn_inference(
     ei_config_tflite_eon_graph_t *graph_config = (ei_config_tflite_eon_graph_t*)block_config->graph_config;
 
     TfLiteTensor input;
-    TfLiteTensor output;
-    TfLiteTensor output_scores;
-    TfLiteTensor output_labels;
+    TfLiteTensor *outputs;
+
+    // allocate outputs
+    outputs = (TfLiteTensor*)ei_malloc(block_config->output_tensors_size * sizeof(TfLiteTensor));
 
     uint64_t ctx_start_us = ei_read_timer_us();
     ei_unique_ptr_t p_tensor_arena(nullptr, ei_aligned_free);
@@ -223,9 +222,7 @@ EI_IMPULSE_ERROR run_nn_inference(
         block_config,
         &ctx_start_us,
         &input,
-        &output,
-        &output_labels,
-        &output_scores,
+        &outputs,
         p_tensor_arena);
 
     if (init_res != EI_IMPULSE_OK) {
@@ -234,21 +231,71 @@ EI_IMPULSE_ERROR run_nn_inference(
 
     uint8_t* tensor_arena = static_cast<uint8_t*>(p_tensor_arena.get());
 
-    auto input_res = fill_input_tensor_from_matrix(fmatrix, &input);
+    auto input_res = fill_input_tensor_from_matrix(fmatrix,
+                                                   result->_raw_outputs,
+                                                   &input,
+                                                   input_block_ids,
+                                                   input_block_ids_size,
+                                                   impulse->dsp_blocks_size,
+                                                   impulse->learning_blocks_size);
+
     if (input_res != EI_IMPULSE_OK) {
         return input_res;
     }
 
     EI_IMPULSE_ERROR run_res = inference_tflite_run(
         impulse,
-        graph_config,
+        block_config,
         ctx_start_us,
-        &output,
-        &output_labels,
-        &output_scores,
+        &outputs,
         tensor_arena, result, debug);
 
-    result->timing.classification_us = ei_read_timer_us() - ctx_start_us;
+    for (uint32_t output_ix = 0; output_ix < block_config->output_tensors_size; output_ix++) {
+        TfLiteTensor* output = &outputs[output_ix];
+        // calculate the size of the output by iterating through dims
+        size_t output_size = 1;
+        for (int dim_num = 0; dim_num < output->dims->size; dim_num++) {
+            output_size *= output->dims->data[dim_num];
+        }
+        switch (output->type) {
+            case kTfLiteFloat32: {
+                result->_raw_outputs[learn_block_index + output_ix].matrix = new matrix_t(1, output_size);
+                memcpy(result->_raw_outputs[learn_block_index + output_ix].matrix->buffer, output->data.f, output->bytes);
+                break;
+            }
+            case kTfLiteInt8: {
+                if (block_config->dequantize_output) {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix = new matrix_t(1, output_size);
+                    fill_output_matrix_from_tensor(output, result->_raw_outputs[learn_block_index + output_ix].matrix);
+                }
+                else {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix_i8 = new matrix_i8_t(1, output_size);
+                    memcpy(result->_raw_outputs[learn_block_index + output_ix].matrix_i8->buffer, output->data.int8, output->bytes);
+                }
+                break;
+            }
+            case kTfLiteUInt8: {
+                if (block_config->dequantize_output) {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix = new matrix_t(1, output_size);
+                    fill_output_matrix_from_tensor(output, result->_raw_outputs[learn_block_index + output_ix].matrix);
+                }
+                else {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix_u8 = new matrix_u8_t(1, output_size);
+                    memcpy(result->_raw_outputs[learn_block_index + output_ix].matrix_u8->buffer, output->data.uint8, output->bytes);
+                }
+                break;
+            }
+            default: {
+                ei_printf("ERR: Cannot handle output type (%d)\n", output->type);
+                return EI_IMPULSE_OUTPUT_TENSOR_WAS_NULL;
+            }
+        }
+
+        result->_raw_outputs[learn_block_index + output_ix].blockId = block_config->block_id + output_ix;
+    }
+
+    graph_config->model_reset(ei_aligned_free);
+    ei_free(outputs);
 
     if (run_res != EI_IMPULSE_OK) {
         return run_res;
@@ -266,6 +313,7 @@ EI_IMPULSE_ERROR run_nn_inference(
 EI_IMPULSE_ERROR run_nn_inference_image_quantized(
     const ei_impulse_t *impulse,
     signal_t *signal,
+    uint32_t learn_block_index,
     ei_impulse_result_t *result,
     void *config_ptr,
     bool debug = false) {
@@ -273,22 +321,20 @@ EI_IMPULSE_ERROR run_nn_inference_image_quantized(
     ei_learning_block_config_tflite_graph_t *block_config = (ei_learning_block_config_tflite_graph_t*)config_ptr;
     ei_config_tflite_eon_graph_t *graph_config = (ei_config_tflite_eon_graph_t*)block_config->graph_config;
 
-    memset(result, 0, sizeof(ei_impulse_result_t));
-
     uint64_t ctx_start_us;
     TfLiteTensor input;
-    TfLiteTensor output;
-    TfLiteTensor output_scores;
-    TfLiteTensor output_labels;
+    TfLiteTensor *outputs;
+
+    // allocate outputs
+    outputs = (TfLiteTensor*)ei_malloc(block_config->output_tensors_size * sizeof(TfLiteTensor));
 
     ei_unique_ptr_t p_tensor_arena(nullptr, ei_aligned_free);
 
     EI_IMPULSE_ERROR init_res = inference_tflite_setup(
         block_config,
         &ctx_start_us,
-        &input, &output,
-        &output_labels,
-        &output_scores,
+        &input,
+        &outputs,
         p_tensor_arena);
 
     if (init_res != EI_IMPULSE_OK) {
@@ -318,7 +364,6 @@ EI_IMPULSE_ERROR run_nn_inference_image_quantized(
     }
 
     result->timing.dsp_us = ei_read_timer_us() - dsp_start_us;
-    result->timing.dsp = (int)(result->timing.dsp_us / 1000);
 
     if (debug) {
         ei_printf("Features (%d ms.): ", result->timing.dsp);
@@ -333,19 +378,64 @@ EI_IMPULSE_ERROR run_nn_inference_image_quantized(
 
     EI_IMPULSE_ERROR run_res = inference_tflite_run(
         impulse,
-        graph_config,
+        block_config,
         ctx_start_us,
-        &output,
-        &output_labels,
-        &output_scores,
+        &outputs,
         static_cast<uint8_t*>(p_tensor_arena.get()),
         result,
         debug);
+
+    for (uint32_t output_ix = 0; output_ix < block_config->output_tensors_size; output_ix++) {
+        TfLiteTensor* output = &outputs[output_ix];
+        // calculate the size of the output by iterating through dims
+        size_t output_size = 1;
+        for (int dim_num = 0; dim_num < output->dims->size; dim_num++) {
+            output_size *= output->dims->data[dim_num];
+        }
+
+        switch (output->type) {
+            case kTfLiteFloat32: {
+                result->_raw_outputs[learn_block_index + output_ix].matrix = new matrix_t(1, output_size);
+                memcpy(result->_raw_outputs[learn_block_index + output_ix].matrix->buffer, output->data.f, output->bytes);
+                break;
+            }
+            case kTfLiteInt8: {
+                if (block_config->dequantize_output) {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix = new matrix_t(1, output_size);
+                    fill_output_matrix_from_tensor(output, result->_raw_outputs[learn_block_index + output_ix].matrix);
+                }
+                else {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix_i8 = new matrix_i8_t(1, output_size);
+                    memcpy(result->_raw_outputs[learn_block_index + output_ix].matrix_i8->buffer, output->data.int8, output->bytes);
+                }
+                break;
+            }
+            case kTfLiteUInt8: {
+                if (block_config->dequantize_output) {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix = new matrix_t(1, output_size);
+                    fill_output_matrix_from_tensor(output, result->_raw_outputs[learn_block_index + output_ix].matrix);
+                }
+                else {
+                    result->_raw_outputs[learn_block_index + output_ix].matrix_u8 = new matrix_u8_t(1, output_size);
+                    memcpy(result->_raw_outputs[learn_block_index + output_ix].matrix_u8->buffer, output->data.uint8, output->bytes);
+                }
+                break;
+            }
+            default: {
+                ei_printf("ERR: Cannot handle output type (%d)\n", output->type);
+                return EI_IMPULSE_OUTPUT_TENSOR_WAS_NULL;
+            }
+        }
+
+        result->_raw_outputs[learn_block_index + output_ix].blockId = block_config->block_id + output_ix;
+    }
+
+    graph_config->model_reset(ei_aligned_free);
+    ei_free(outputs);
+
     if (run_res != EI_IMPULSE_OK) {
         return run_res;
     }
-
-    result->timing.classification_us = ei_read_timer_us() - ctx_start_us;
 
     return EI_IMPULSE_OK;
 }
@@ -363,14 +453,14 @@ __attribute__((unused)) int extract_tflite_eon_features(signal_t *signal, matrix
         .model_output = dsp_config->output_fn,
     };
 
+    const uint8_t ei_output_tensor_indices[1] = { 0 };
+    const uint8_t ei_output_tensor_size = 1;
+
     ei_learning_block_config_tflite_graph_t ei_learning_block_config = {
         .implementation_version = 1,
         .block_id = dsp_config->block_id,
-        .object_detection = false,
-        .object_detection_last_layer = EI_CLASSIFIER_LAST_LAYER_UNKNOWN,
-        .output_data_tensor = 0,
-        .output_labels_tensor = 255,
-        .output_score_tensor = 255,
+        .output_tensors_indices = ei_output_tensor_indices,
+        .output_tensors_size = ei_output_tensor_size,
         .quantized = 0,
         .compiled = 1,
         .graph_config = &ei_config_tflite_graph_0
