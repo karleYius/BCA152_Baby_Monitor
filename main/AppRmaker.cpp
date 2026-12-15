@@ -132,19 +132,21 @@ void AppRmaker::update(bool crying) {
 }
 
 void AppRmaker::tick() {
-    const auto now = AppEvents::uptime();
+    const auto retryTime = AppEvents::uptime();
     const auto leaseId = lease();
     if (observedLease != leaseId) {
         observedLease = leaseId;
         retry.acquired();
     }
-    if (!ip && !provisioning && retry.due(now) && reconnect.exchange(false)) {
+    if (!ip && !provisioning && retry.due(retryTime) && reconnect.exchange(false)) {
         const auto err = esp_wifi_connect();
         if (err != ESP_OK) reconnect = true;
         ESP_LOGI(tag, "Wi-Fi connect request: %s, retry interval %u s", esp_err_to_name(err), retry.delay);
-        retry.attempted(now);
+        retry.attempted(retryTime);
     }
     auto s = m_events.snapshot();
+    // A concurrent audio update may have crossed a second since the retry check.
+    const auto now = AppEvents::uptime();
     const bool online = connected();
     const bool resync = syncNeeded.exchange(false);
     if (resync) report.synced = false;
@@ -161,7 +163,7 @@ void AppRmaker::tick() {
         } else ESP_LOGW(tag, "Status update: %s", esp_err_to_name(err));
     }
     auto pending = report.handled != s.alerts;
-    if (report.takeAlert(s, agent && ip && mqtt, now)) {
+    if (report.takeAlert(s, agent && ip && mqtt, AppEvents::uptime())) {
         auto err = esp_rmaker_raise_alert("Baby crying detected");
         if (err == ESP_OK) return;
         ESP_LOGW(tag, "Alert rejected: %s", esp_err_to_name(err));

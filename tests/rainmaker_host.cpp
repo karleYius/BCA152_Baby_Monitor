@@ -71,8 +71,13 @@ static int esp_rmaker_param_update_and_report(int* p,bool b) {
 static int esp_rmaker_raise_alert(const char*) {++alerts;return 0;}
 #include "../main/AppRmaker.cpp"
 static app::events::State sample;
+static bool cryDuringSnapshot;
 int64_t app::AppEvents::uptime() {return clockSeconds;}
 app::events::State app::AppEvents::snapshot() {
+    if (cryDuringSnapshot) {
+        cryDuringSnapshot=false;
+        sample.observe(.95,++clockSeconds,0);
+    }
     if(!sample.fresh(clockSeconds)) sample.invalidate();
     return sample;
 }
@@ -103,7 +108,8 @@ int main() {
     r.tick(); r.tick();
     assert(r.connected() && health.size()==1 && health.back());
     sample.observe(.95,3,0);
-    sample.observe(.95,3,0);
+    // The audio task confirms crying just after the tick crosses a second.
+    cryDuringSnapshot=true;
     r.tick(); r.tick();
     assert(crying.back() && alerts==1);
     fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_DISCONNECTED);
@@ -116,7 +122,7 @@ int main() {
     fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_CONNECTED);
     r.tick();
     assert(health.size()==2 && health.back() && alerts==1 && r.lease()==2);
-    clockSeconds=8;
+    clockSeconds=9;
     r.tick();
     assert(!health.back() && health.size()==3);
     assert(starts==1 && registrations==1);

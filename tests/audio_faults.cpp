@@ -115,7 +115,12 @@ static int i2s_channel_read(void*,int32_t* dst,size_t bytes,size_t* got,int) {
 }
 constexpr int NVS_READWRITE=1, ESP_ERR_NVS_NOT_FOUND=2;
 static int nvs_open(const char*,int,uint32_t* h) { *h=1; return ESP_OK; }
-static int nvs_get_u32(uint32_t,const char*,uint32_t* n) { *n=5; return ESP_OK; }
+static int readResult=ESP_OK, closes=0;
+static void nvs_close(uint32_t h) { assert(h==1); ++closes; }
+static int nvs_get_u32(uint32_t,const char*,uint32_t* n) {
+    if (readResult==ESP_OK) *n=5;
+    return readResult;
+}
 static int nvs_set_u32(uint32_t,const char*,uint32_t n) { assert(n==6); return ESP_OK; }
 static int nvs_commit(uint32_t) { return ESP_OK; }
 static const char* esp_err_to_name(int) { return "error"; }
@@ -130,6 +135,15 @@ float app::AppML::classify(const int16_t*,size_t n) {
 int main(int argc,char** argv) {
     assert(argc==2);
     fail=atoi(argv[1]);
+    readResult=-1;
+    app::AppEvents unreadable;
+    unreadable.init();
+    assert(closes==1 && unreadable.snapshot().total==0);
+    readResult=ESP_ERR_NVS_NOT_FOUND;
+    app::AppEvents empty;
+    empty.init();
+    assert(closes==1 && empty.snapshot().total==0);
+    readResult=ESP_OK;
     app::AppEvents events;
     events.init();
     app::AppAudio audio(events);

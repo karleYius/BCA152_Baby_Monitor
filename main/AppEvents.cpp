@@ -10,8 +10,12 @@ int64_t AppEvents::uptime() { return esp_timer_get_time() / 1000000; }
 
 void AppEvents::init() {
     auto err = nvs_open("episodes", NVS_READWRITE, &storage);
-    if (err == ESP_OK) err = nvs_get_u32(storage, "total", &saved);
-    if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) {
+    if (err == ESP_OK) {
+        err = nvs_get_u32(storage, "total", &saved);
+        if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+        if (err != ESP_OK) nvs_close(storage);
+    }
+    if (err != ESP_OK) {
         ESP_LOGE("events", "Totals unavailable: %s", esp_err_to_name(err));
         storage = 0;
     }
