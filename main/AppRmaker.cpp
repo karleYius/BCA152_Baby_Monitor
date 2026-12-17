@@ -129,7 +129,8 @@ void AppRmaker::update(bool crying) {
 void AppRmaker::tick() {
     const auto retryTime = AppEvents::uptime();
     const auto leaseId = lease();
-    if (observedLease != leaseId) {
+    const bool newLease = observedLease != leaseId;
+    if (newLease) {
         observedLease = leaseId;
         retry.acquired();
     }
@@ -142,20 +143,30 @@ void AppRmaker::tick() {
     auto s = m_events.snapshot();
     // A concurrent audio update may have crossed a second since the retry check.
     const auto now = AppEvents::uptime();
+    const bool resync = syncNeeded.exchange(false) || newLease;
     const bool online = connected();
-    const bool resync = syncNeeded.exchange(false);
     if (resync) report.synced = false;
-    if (monitoring.needsReport(online, s.valid, resync)) {
-        auto err = esp_rmaker_param_update_and_report(health, esp_rmaker_bool(s.valid));
-        if (err == ESP_OK) monitoring.reported = s.valid;
-        else ESP_LOGW(tag, "Monitoring update: %s", esp_err_to_name(err));
-    }
-    if (report.needsStatus(s, online, now)) {
-        auto err = esp_rmaker_param_update_and_report(cry, esp_rmaker_bool(s.crying));
+    const bool active = s.monitoring(now);
+    const bool sendCry = report.needsStatus(s, online, now);
+    if (monitoring.needsReport(online, active, resync, now) || sendCry) {
+        // Mark both values before flushing so a crying transition also repairs
+        // a missed Monitoring update, without triggering another alert.
+        auto err = esp_rmaker_param_update(health, esp_rmaker_bool(active));
+        if (err == ESP_OK && sendCry)
+            err = esp_rmaker_param_update(cry, esp_rmaker_bool(s.crying));
+        if (err == ESP_OK) err = esp_rmaker_report_updated_params();
         if (err == ESP_OK) {
-            report.synced = true;
-            report.previous = s.crying;
-        } else ESP_LOGW(tag, "Status update: %s", esp_err_to_name(err));
+            monitoring.accepted(active, now);
+            if (sendCry) {
+                report.synced = true;
+                report.previous = s.crying;
+            }
+            ESP_LOGI(tag, "Monitoring=%s report submitted", active ? "true" : "false");
+        } else {
+            monitoring.submitted.reset();
+            report.synced = false;
+            ESP_LOGW(tag, "Monitoring=%s report failed: %s", active ? "true" : "false", esp_err_to_name(err));
+        }
     }
     auto pending = report.handled != s.alerts;
     if (report.takeAlert(s, agent && ip && mqtt, AppEvents::uptime())) {

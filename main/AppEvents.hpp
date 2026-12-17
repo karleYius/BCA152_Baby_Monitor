@@ -21,8 +21,12 @@ struct State {
     int64_t last = -1, lastAlert = -1;
     float score = 0;
 
+    bool monitoring(int64_t now) const {
+        // Only successful inference advances last. Tolerate an isolated rejected frame.
+        return last >= 0 && now >= last && now - last <= 4;
+    }
     bool fresh(int64_t now) const {
-        return valid && now >= last && now - last <= 4;
+        return valid && monitoring(now);
     }
     void invalidate() {
         streak = 0;

@@ -14,12 +14,18 @@ struct WifiRetry {
     }
 };
 
-// Calls run on the main task. Never cache an unreported initial false as synced.
+// An accepted SDK report is not a delivery acknowledgement. Reassert the
+// state shortly after each change, then periodically while connected.
 struct MonitoringSync {
-    std::optional<bool> reported;
-    bool needsReport(bool ready, bool active, bool resync) {
-        if (!ready || resync) reported.reset();
-        return ready && reported != active;
+    std::optional<bool> submitted;
+    int64_t refreshAt{};
+    bool needsReport(bool ready, bool active, bool resync, int64_t now) {
+        if (!ready || resync) submitted.reset();
+        return ready && (submitted != active || now >= refreshAt);
+    }
+    void accepted(bool active, int64_t now) {
+        refreshAt = now + (submitted != active ? 5 : 60);
+        submitted = active;
     }
 };
 }

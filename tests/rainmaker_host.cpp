@@ -63,12 +63,28 @@ static int esp_rmaker_device_assign_primary_param(int*,int*) {return 0;}
 static int esp_rmaker_node_add_device(int*,int*) {return 0;}
 static int esp_rmaker_start() {return 0;}
 static int esp_rmaker_get_state() {return state;}
-static int esp_rmaker_param_update_and_report(int* p,bool b) {
+static bool localHealth, localCry, dirtyCry, dirtyHealth, dropReport, failReport;
+static int esp_rmaker_param_update(int* p,bool b) {
     assert(state==ESP_RMAKER_STATE_STARTED);
-    (p==&healthParam?health:crying).push_back(b);
+    if (p==&healthParam) { localHealth=b; dirtyHealth=true; }
+    else { assert(p==&cryingParam); localCry=b; dirtyCry=true; }
     return ESP_OK;
 }
-static int esp_rmaker_raise_alert(const char*) {++alerts;return 0;}
+static int esp_rmaker_report_updated_params() {
+    assert(dirtyHealth);
+    if (!dropReport && !failReport) {
+        health.push_back(localHealth);
+        if (dirtyCry) crying.push_back(localCry);
+    }
+    dirtyHealth=dirtyCry=false;
+    if (failReport) return ESP_FAIL;
+    return ESP_OK;
+}
+static int esp_rmaker_raise_alert(const char* message) {
+    assert(!strcmp(message,"Baby crying detected"));
+    ++alerts;
+    return ESP_OK;
+}
 #include "../main/AppRmaker.cpp"
 static app::events::State sample;
 static bool cryDuringSnapshot;
@@ -121,10 +137,51 @@ int main() {
     fire(IP_EVENT,IP_EVENT_STA_GOT_IP);
     fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_CONNECTED);
     r.tick();
-    assert(health.size()==2 && health.back() && alerts==1 && r.lease()==2);
-    clockSeconds=9;
+    assert(health.size()==3 && health.back() && alerts==1 && r.lease()==2);
+    auto observe = [&](int second, float score) {
+        clockSeconds=second;
+        sample.observe(score,clockSeconds);
+        r.tick();
+    };
+    observe(5,.1f); observe(6,.1f);
+    assert(crying.back());
+    observe(7,.1f);
+    assert(!crying.back());
+    observe(8,.95f); observe(9,.95f);
+    assert(crying.back() && alerts==1); // still inside the cooldown
+    clockSeconds=14;
     r.tick();
-    assert(!health.back() && health.size()==3);
+    assert(!health.back() && health.size()==6);
+    observe(123,.95f);
+    assert(health.back() && !crying.back());
+    observe(124,.95f);
+    assert(crying.back() && alerts==2); // exactly 120 s after the first alert
+    observe(125,-1);
+    assert(health.back()); // isolated bad frame
+    observe(129,-1);
+    assert(!health.back());
+    dropReport=true; // local parameter updated, SDK returns OK, MQTT lost
+    observe(130,.1f);
+    assert(localHealth && !health.back());
+    dropReport=false;
+    for(int t=131;t<135;++t) observe(t,.1f);
+    assert(!health.back());
+    observe(135,.1f);
+    assert(health.back());
+    auto reports=health.size();
+    fire(IP_EVENT,IP_EVENT_STA_GOT_IP);
+    r.tick();
+    assert(health.size()==++reports && health.back());
+    fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_DISCONNECTED);
+    fire(RMAKER_COMMON_EVENT,RMAKER_MQTT_EVENT_CONNECTED);
+    r.tick();
+    assert(health.size()==++reports && health.back());
+    failReport=true;
+    observe(140,-1);
+    assert(health.back());
+    failReport=false;
+    r.tick();
+    assert(!health.back() && alerts==2);
     assert(starts==1 && registrations==1);
     puts("PASS saved credentials, single driver start, Wi-Fi retry, MQTT readiness, resync, alert and stale Monitoring");
 }
