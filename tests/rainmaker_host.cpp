@@ -99,6 +99,7 @@ app::events::State app::AppEvents::snapshot() {
 }
 void app::AppEvents::failed() {assert(false);}
 
+#ifndef BABY_MONITOR_UNITY
 int main() {
     app::AppEvents events;
     app::AppRmaker r(events);
@@ -185,3 +186,4 @@ int main() {
     assert(starts==1 && registrations==1);
     puts("PASS saved credentials, single driver start, Wi-Fi retry, MQTT readiness, resync, alert and stale Monitoring");
 }
+#endif

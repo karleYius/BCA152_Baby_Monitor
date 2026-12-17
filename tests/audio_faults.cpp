@@ -151,6 +151,7 @@ float app::AppML::classify(const int16_t*,size_t n,float* noise) {
     return ++classifications<=2 ? .92f : .1f;
 }
 
+#ifndef BABY_MONITOR_UNITY
 int main(int argc,char** argv) {
     assert(argc==2);
     fail=atoi(argv[1]);
@@ -185,3 +186,4 @@ int main(int argc,char** argv) {
     assert(finalState.alerts == 1);
     events.persist();
 }
+#endif
