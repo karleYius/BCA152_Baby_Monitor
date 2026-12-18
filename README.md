@@ -536,3 +536,22 @@ The Edge Impulse V2 model was tested using exported labeled samples and recordin
 
 ### Verification Summary
 The main hardware, audio processing, machine learning, detection, and cloud communication functions worked. However, background-noise rejection still needs improvement.
+
+---
+
+## Engineering Decisions
+
+The following design decisions were made based on the project's hardware, processing requirements, and intended functionality.
+
+| Design Decision | Reason |
+|---|---|
+| **ESP32-S3 Microcontroller** | Supports FreeRTOS, Wi-Fi, audio processing, and on-device machine learning. |
+| **INMP441 Digital Microphone** | Uses I2S for direct digital audio capture without an external ADC. |
+| **Edge Impulse** | Provides the trained audio classification model for detecting crying and noise. |
+| **INT8 Quantization and EON Compiler** | Helps reduce model resource requirements for embedded inference. |
+| **FreeRTOS** | Organizes audio processing, event handling, and network operations into concurrent tasks. |
+| **Local Audio Classification** | Processes audio directly on the ESP32-S3 without sending raw audio to the cloud. |
+| **ESP RainMaker** | Provides remote monitoring, device status updates, and mobile notifications. |
+| **Hysteresis-Based Detection** | Uses consecutive confidence measurements to reduce reactions to isolated classification spikes. |
+| **Modular Firmware Architecture** | Separates audio, machine learning, event handling, cloud communication, and memory diagnostics for easier maintenance and testing. |
+
