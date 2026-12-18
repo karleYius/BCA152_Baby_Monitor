@@ -214,4 +214,39 @@ The application components coordinate the processing of audio data and classific
 >
 > The components work together to process audio, evaluate detection results, update the crying state, and report confirmed events through ESP RainMaker.
 
+---
+
+## State Machine
+
+The baby cry detection system uses two primary states to determine whether a crying event is currently confirmed.
+
+| State | Description |
+|---|---|
+| `NOT CRYING` | No crying event is currently confirmed. |
+| `CRYING CONFIRMED` | The system has detected sufficient consecutive high-confidence crying classifications. |
+
+### Crying Detection Rules
+
+| Parameter | Value |
+|---|---|
+| Activation Confidence | ≥ 80% |
+| Required Positive Windows | 2 consecutive |
+| Clearance Confidence | ≤ 40% |
+| Required Negative Windows | 3 consecutive |
+| Notification Cooldown | 120 seconds |
+
+### State Transitions
+
+```mermaid
+flowchart LR
+    A["NOT CRYING"] -->|"Crying confidence ≥ 80%<br/>2 consecutive windows"| B["CRYING CONFIRMED"]
+    B -->|"Crying confidence ≤ 40%<br/>3 consecutive windows"| A
+```
+
+When crying is confirmed, the system updates its detection status and may send an ESP RainMaker notification.
+
+> [!NOTE]
+> **Detection Stability**
+>
+> Separate activation and clearance thresholds help prevent frequent state changes caused by fluctuating classification confidence. The notification cooldown also helps prevent repeated alerts within a short period.
 
