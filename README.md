@@ -487,11 +487,34 @@ pio check -e native
 ### Static Analysis Screenshot
 
 <p align="center">
-  <img width="850" alt="Cppcheck Static Analysis Results" src="https://github.com/user-attachments/assets/e5db6caa-165f-4867-b073-72d46576e67e" />
+  <img width="450" alt="Cppcheck Static Analysis Results" src="https://github.com/user-attachments/assets/e5db6caa-165f-4867-b073-72d46576e67e" />
 </p>
 
 <p align="center">
-  <em>Figure: Cppcheck analysis summary showing 19 low-severity findings, with no high- or medium-severity findings.</em>
+  <em>Figure: Cppcheck static analysis results.</em>
 </p>
 
+---
+
+
+## Functional Verification
+
+Functional verification was performed to evaluate the system's hardware operation, audio processing, machine learning inference, detection logic, and ESP RainMaker connectivity.
+
+### Functional Test Results
+
+| Test | Expected Result | Status |
+|---|---|---|
+| ESP32-S3 Boot | Application initializes successfully. | PASSED |
+| INMP441 Microphone | Captures audio samples through I2S. | PASSED |
+| Audio Logging | Displays audio peak and RMS values. | PASSED |
+| Edge Impulse Inference | Produces crying and noise confidence values. | PASSED |
+| Serial Diagnostics | Displays classification confidence and inference time. | PASSED |
+| Crying State Transitions | Follows confirmation and clearance rules. | PASSED |
+| Wi-Fi Connection | Connects to the configured network. | PASSED |
+| ESP RainMaker MQTT | Establishes cloud connectivity. | PASSED |
+| Monitoring Parameter | Reports the monitoring status. | PASSED |
+| Crying Notification | Reports confirmed crying events. | PASSED |
+| Background-Noise Rejection | Avoids false crying detections. | LIMITED |
+| V2 Firmware Build | Compiles successfully. | PASSED |
 
