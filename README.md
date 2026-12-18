@@ -53,3 +53,24 @@ The general process is:
 5. The classifier identifies the sound as crying or noise.
 6. The detection logic checks whether the crying condition is confirmed.
 7. The result is displayed through the Serial Monitor and reported to ESP RainMaker.
+
+### System Flow
+
+```mermaid
+flowchart TD
+    A[Surrounding Audio] --> B[INMP441 Microphone]
+    B --> C[ESP32-S3 Audio Capture]
+    C --> D[Audio Buffer - 16 kHz Mono]
+    D --> E[Edge Impulse Spectrogram]
+    E --> F[CNN Classifier]
+    F --> G{Crying Detection Logic}
+
+    G --> H[Serial Monitor]
+    G --> I[ESP RainMaker]
+    I --> J[Mobile App]
+    J --> K[Push Notification]
+```
+> [!IMPORTANT]
+> **Local Audio Processing**
+>
+> Audio classification is performed directly on the ESP32-S3. An internet connection is only required for ESP RainMaker communication and remote notifications.
