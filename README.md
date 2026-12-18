@@ -411,3 +411,47 @@ crying=83.59% | noise=16.41% | inference=574.56 ms | crying confirmed=YES
 > **Preserve Existing Device Configuration**
 >
 > Avoid erasing the entire flash or changing the partition layout unnecessarily. Doing so may remove saved ESP RainMaker provisioning data and other device configuration.
+
+---
+
+
+## Unit Testing
+
+The project uses the Unity testing framework through PlatformIO to test the application logic and component behavior. Automated native tests run on the development computer without requiring the physical ESP32-S3 board.
+
+### Running the Tests
+
+Run the native test environment using:
+
+```powershell
+pio test -e native
+```
+
+### Test Coverage
+
+The automated tests are organized into five test suites:
+
+| Test Suite | Description |
+|---|---|
+| `test_audio` | Tests audio initialization, I2S handling, task creation failures, and audio buffer management. |
+| `test_events` | Tests crying detection thresholds, state transitions, episode counting, and notification cooldown. |
+| `test_ml` | Tests audio window validation, signed scaling, classification results, and classifier failure handling. |
+| `test_network` | Tests Wi-Fi reconnection, monitoring data refresh, backoff behavior, and offline alert handling. |
+| `test_rainmaker` | Tests monitoring parameter synchronization, MQTT reconnection, and monitoring report recovery. |
+
+### Test Result Screenshot
+
+<p align="center">
+  <img width="850" alt="PlatformIO Unit Test Results" src="https://github.com/user-attachments/assets/7a08c842-3404-4447-97ca-f1073da59ad7" />
+</p>
+
+<p align="center">
+  <em>Successful execution of all 20 unit test cases across the five test suites.</em>
+</p>
+
+
+
+> [!NOTE]
+> **Test Environment**
+>
+> Native tests verify application logic and simulated component behavior on the development computer. They do not replace functional testing on the physical ESP32-S3 hardware.
