@@ -555,3 +555,16 @@ The following design decisions were made based on the project's hardware, proces
 | **Hysteresis-Based Detection** | Uses consecutive confidence measurements to reduce reactions to isolated classification spikes. |
 | **Modular Firmware Architecture** | Separates audio, machine learning, event handling, cloud communication, and memory diagnostics for easier maintenance and testing. |
 
+---
+
+## Limitations
+
+- **False Detection:** Loud or repetitive sounds, white noise, and repeated vocalizations may trigger false crying detections.
+- **Environmental Noise:** Background noise, microphone placement, volume, and distance may affect detection reliability.
+- **Model Generalization:** The model may perform differently with unfamiliar sounds and recording environments.
+- **Detection Delay:** Two consecutive high-confidence results are needed to confirm crying, which may delay or miss brief sounds.
+- **State Clearance:** Three consecutive low-confidence results are needed to clear the crying state.
+- **Internet Dependency:** Local classification works offline, but ESP RainMaker updates and notifications require Wi-Fi and internet access.
+- **Prototype Reliability:** This project is for academic demonstration only. It is not a certified infant-monitoring device and cannot replace adult supervision.
+
+---
