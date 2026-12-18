@@ -170,3 +170,29 @@ The following settings are used for audio capture and machine learning inference
 | Classification Labels | Crying, Noise |
 | Model Precision | INT8 |
 | Inference Engine | Edge Impulse EON Compiler |
+
+---
+
+## Task Design
+
+The project uses FreeRTOS to manage the different operations of the baby cry monitoring system. Each application component has a specific responsibility, from capturing audio to processing predictions and handling notifications.
+
+| Component | Responsibility |
+|---|---|
+| `AppAudio` | Captures audio samples from the INMP441 microphone through I2S. |
+| `AppML` | Processes the captured audio and performs Edge Impulse inference. |
+| `AppEvents` | Evaluates classification results, manages crying detection states, and applies notification rules. |
+| `AppRmaker` | Handles ESP RainMaker communication, connectivity, and device status updates. |
+| `AppMem` | Monitors memory usage and provides runtime diagnostics. |
+| `main.cpp` | Initializes the application and coordinates the main components. |
+
+
+### Processing Sequence
+
+```mermaid
+flowchart LR
+    A["AppAudio"] --> B["AppML"] --> C["AppEvents"] --> D["Crying State Update"] --> E["AppRmaker"]
+    F["AppMem<br/>Memory Diagnostics"]
+```
+
+This modular design separates the main functions of the application and makes the firmware easier to maintain and test.
