@@ -23,3 +23,18 @@ The main goal of this project is to demonstrate how machine learning, real-time 
 - **Serial Monitoring** – Displays classification confidence, inference time, and detection status.
 - **Memory Monitoring** – Provides runtime memory and task stack information.
 - **Automated Testing** – Includes unit tests and firmware verification.
+
+---
+## Learning Objectives
+
+This project aims to apply the following concepts:
+
+1. Use FreeRTOS in an embedded real-time application.
+2. Connect and configure an I2S digital microphone.
+3. Integrate an Edge Impulse machine learning model into ESP32-S3 firmware.
+4. Process audio data directly on the microcontroller.
+5. Implement task synchronization and data handling.
+6. Develop crying detection and notification logic.
+7. Connect an ESP32-S3 device to Wi-Fi and ESP RainMaker.
+8. Perform firmware testing, debugging, and verification.
+9. Identify the limitations of machine learning in actual environments.
