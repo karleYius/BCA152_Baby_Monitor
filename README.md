@@ -9,6 +9,7 @@ It uses an ESP32-S3 DevKit V1 and an INMP441 microphone to capture surrounding s
 The system uses FreeRTOS to manage its different operations, including audio capture, machine learning, and network communication. It also integrates ESP RainMaker for remote monitoring and mobile notifications.
 
 The main goal of this project is to demonstrate how machine learning, real-time processing, and IoT can work together in an embedded system.
+
 ----
 ## Features
 
@@ -450,8 +451,47 @@ The automated tests are organized into five test suites:
 </p>
 
 
-
 > [!NOTE]
 > **Test Environment**
 >
 > Native tests verify application logic and simulated component behavior on the development computer. They do not replace functional testing on the physical ESP32-S3 hardware.
+
+---
+
+## Static Code Analysis
+
+Static code analysis was performed using Cppcheck through PlatformIO to identify potential code issues and style-related findings in the project.
+
+### Running Static Analysis
+
+Run Cppcheck using:
+
+```powershell
+pio check -e native
+```
+
+### Analysis Results
+
+| Metric | Result |
+|---|---|
+| Static Analyzer | Cppcheck |
+| Version | 2.1.2 |
+| Environment | Native |
+| High Severity Findings | 0 |
+| Medium Severity Findings | 0 |
+| Low Severity Findings | 19 |
+| Main Component Findings | 15 |
+| Test Component Findings | 4 |
+| Analysis Status | **PASSED** |
+
+### Static Analysis Screenshot
+
+<p align="center">
+  <img width="850" alt="Cppcheck Static Analysis Results" src="https://github.com/user-attachments/assets/e5db6caa-165f-4867-b073-72d46576e67e" />
+</p>
+
+<p align="center">
+  <em>Figure: Cppcheck analysis summary showing 19 low-severity findings, with no high- or medium-severity findings.</em>
+</p>
+
+
