@@ -77,9 +77,10 @@ flowchart LR
 > Audio classification is performed directly on the ESP32-S3. An internet connection is only required for ESP RainMaker communication and remote notifications.
 ---
 
+
 ## FreeRTOS Architecture
 
-The project uses FreeRTOS to organize the different operations of the system. The application is divided into separate modules, with each component handling a specific task.
+The project uses FreeRTOS to organize the different operations of the system. The application is divided into separate modules, with each component handling a specific responsibility.
 
 | Component | Responsibility |
 |---|---|
@@ -95,7 +96,6 @@ The project uses FreeRTOS to organize the different operations of the system. Th
 ```mermaid
 flowchart LR
     A["main.cpp<br/>Application Initialization"]
-    
     B["AppAudio<br/>Audio Capture"]
     C["AppML<br/>Machine Learning"]
     D["AppEvents<br/>Detection Logic"]
@@ -109,13 +109,10 @@ flowchart LR
     A --> F
 ```
 
-These modules work with FreeRTOS tasks and ESP-IDF services to handle the system's operations.
-
 > [!NOTE]
 > **Modular Design**
 >
-> Each component has a separate responsibility, making the firmware easier to organize, maintain, and test.
-
+> Each component handles a specific responsibility, making the firmware easier to organize, maintain, and test.
 ---
 
 ## Hardware Components
@@ -175,50 +172,46 @@ The following settings are used for audio capture and machine learning inference
 
 ## Task Design
 
-The project uses FreeRTOS to manage the different operations of the baby cry monitoring system. Each application component has a specific responsibility, from capturing audio to processing predictions and handling notifications.
+The application performs several operations to detect possible baby crying and report confirmed events. Each operation handles a specific part of the system's workflow.
 
-| Component | Responsibility |
+| Operation | Description |
 |---|---|
-| `AppAudio` | Captures audio samples from the INMP441 microphone through I2S. |
-| `AppML` | Processes the captured audio and performs Edge Impulse inference. |
-| `AppEvents` | Evaluates classification results, manages crying detection states, and applies notification rules. |
-| `AppRmaker` | Handles ESP RainMaker communication, connectivity, and device status updates. |
-| `AppMem` | Monitors memory usage and provides runtime diagnostics. |
-| `main.cpp` | Initializes the application and coordinates the main components. |
+| Audio Acquisition | Captures audio samples from the INMP441 microphone through I2S. |
+| Machine Learning Inference | Processes the captured audio and classifies it as crying or noise using Edge Impulse. |
+| Event Evaluation | Evaluates classification confidence and applies crying confirmation and clearance rules. |
+| Cloud Communication | Updates ESP RainMaker with the device status and handles eligible notifications. |
+| Memory Diagnostics | Monitors memory usage and provides runtime diagnostic information. |
 
 
 ### Processing Sequence
 
 ```mermaid
 flowchart LR
-    A["AppAudio"] --> B["AppML"] --> C["AppEvents"] --> D["Crying State Update"] --> E["AppRmaker"]
-    F["AppMem<br/>Memory Diagnostics"]
+    A["Audio Acquisition"] --> B["ML Inference"]
+    B --> C["Event Evaluation"]
+    C --> D["Crying State Update"]
+    D --> E["RainMaker Reporting"]
 ```
 
-
-> [!NOTE]
-> **Modular Design**
->
-> Each component handles a specific responsibility, making the firmware easier to organize, maintain, and test.
 ---
+
 
 ## Inter-Task Communication
 
-The application components work together to process audio and handle crying detection. Data passes between the components as the system performs audio capture, machine learning inference, event evaluation, and cloud communication.
+The application components coordinate the processing of audio data and classification results. The output of one processing stage is used by the next component to continue the detection workflow.
 
-### Data Flow
+### Data Exchange
 
-```mermaid
-flowchart LR
-    A["INMP441<br/>Microphone"] --> B["AppAudio<br/>Audio Capture"]
-    B --> C["AppML<br/>ML Inference"]
-    C --> D["AppEvents<br/>Detection Logic"]
-    D --> E["Crying State"]
-    E --> F["AppRmaker<br/>Cloud Reporting"]
-    F --> G["ESP RainMaker<br/>Mobile App"]
-```
+| Source | Information Passed | Destination |
+|---|---|---|
+| `AppAudio` | Captured audio samples | `AppML` |
+| `AppML` | Classification results and confidence scores | `AppEvents` |
+| `AppEvents` | Updated crying detection state and event information | `AppRmaker` |
+| `AppMem` | Memory and runtime diagnostic information | Serial Monitor |
 
 > [!NOTE]
 > **Component Coordination**
 >
-> Each component processes the information needed for its assigned function. The resulting classification and detection state are used to update the device status and handle eligible notifications.
+> The components work together to process audio, evaluate detection results, update the crying state, and report confirmed events through ESP RainMaker.
+
+
