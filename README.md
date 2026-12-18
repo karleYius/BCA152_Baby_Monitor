@@ -415,6 +415,58 @@ crying=83.59% | noise=16.41% | inference=574.56 ms | crying confirmed=YES
 
 ---
 
+## Project Documentation
+
+### ESP RainMaker Mobile Application
+
+<p align="center">
+  <img width="350" alt="ESP RainMaker mobile application interface" src="https://github.com/user-attachments/assets/b6371552-bc59-443a-a6ef-683941c9a66d" />
+</p>
+
+<p align="center">
+  <em>Figure 1. ESP RainMaker mobile application interface.</em>
+</p>
+
+### Hardware and Application Testing
+
+<p align="center">
+  <img width="350" alt="ESP RainMaker application during baby sound testing" src="https://github.com/user-attachments/assets/7f9e8000-de86-4b73-bfe7-63135a81b3fa" />
+</p>
+
+<p align="center">
+  <em>Figure 2. ESP RainMaker monitoring during baby sound testing.</em>
+</p>
+
+<p align="center">
+  <img width="650" alt="Baby crying detected notification" src="https://github.com/user-attachments/assets/dff85a8b-aacc-4cb7-8170-d9d83ed44204" />
+</p>
+
+<p align="center">
+  <em>Figure 3. Baby crying detection notification.</em>
+</p>
+
+### Serial Monitor
+
+<p align="center">
+  <img width="650" alt="ESP32-S3 serial monitor output" src="https://github.com/user-attachments/assets/a5431169-f803-4c70-b22e-f098b0c1c0ec" />
+</p>
+
+<p align="center">
+  <em>Figure 4. Real-time audio classification and detection logs.</em>
+</p>
+
+### Edge Impulse Model
+
+<p align="center">
+  <img width="850" alt="Edge Impulse project and model configuration" src="https://github.com/user-attachments/assets/85f71e41-9c96-4784-9dc8-42a5c0280d79" />
+</p>
+
+<p align="center">
+  <em>Figure 5. Edge Impulse model configuration.</em>
+</p>
+
+
+---
 
 ## Unit Testing
 
