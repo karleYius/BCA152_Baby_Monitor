@@ -518,3 +518,21 @@ Functional verification was performed to evaluate the system's hardware operatio
 | Background-Noise Rejection | Avoids false crying detections. | LIMITED |
 | V2 Firmware Build | Compiles successfully. | PASSED |
 
+
+
+### Machine Learning Verification
+
+The Edge Impulse V2 model was tested using exported labeled samples and recordings from the physical INMP441 microphone.
+
+> [!NOTE]
+> **Successful Verification**
+>
+> Local audio classification and ESP RainMaker communication worked successfully.
+
+> [!WARNING]
+> **False Crying Detections**
+>
+> False detections occurred with loud or repetitive sounds, phone-speaker white noise, and repeated vocalizations.
+
+### Verification Summary
+The main hardware, audio processing, machine learning, detection, and cloud communication functions worked. However, background-noise rejection still needs improvement.
