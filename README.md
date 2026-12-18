@@ -195,4 +195,30 @@ flowchart LR
     F["AppMem<br/>Memory Diagnostics"]
 ```
 
-This modular design separates the main functions of the application and makes the firmware easier to maintain and test.
+
+> [!NOTE]
+> **Modular Design**
+>
+> Each component handles a specific responsibility, making the firmware easier to organize, maintain, and test.
+---
+
+## Inter-Task Communication
+
+The application components work together to process audio and handle crying detection. Data passes between the components as the system performs audio capture, machine learning inference, event evaluation, and cloud communication.
+
+### Data Flow
+
+```mermaid
+flowchart LR
+    A["INMP441<br/>Microphone"] --> B["AppAudio<br/>Audio Capture"]
+    B --> C["AppML<br/>ML Inference"]
+    C --> D["AppEvents<br/>Detection Logic"]
+    D --> E["Crying State"]
+    E --> F["AppRmaker<br/>Cloud Reporting"]
+    F --> G["ESP RainMaker<br/>Mobile App"]
+```
+
+> [!NOTE]
+> **Component Coordination**
+>
+> Each component processes the information needed for its assigned function. The resulting classification and detection state are used to update the device status and handle eligible notifications.
