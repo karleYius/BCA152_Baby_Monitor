@@ -38,3 +38,18 @@ This project aims to apply the following concepts:
 7. Connect an ESP32-S3 device to Wi-Fi and ESP RainMaker.
 8. Perform firmware testing, debugging, and verification.
 9. Identify the limitations of machine learning in actual environments.
+
+---
+## System Architecture
+
+The system uses an edge-processing approach. Audio is captured through the INMP441 microphone and processed directly by the ESP32-S3 using the Edge Impulse model.
+
+The general process is:
+
+1. The INMP441 microphone captures surrounding audio.
+2. The ESP32-S3 collects the audio samples through I2S.
+3. The captured audio is stored in a buffer.
+4. Edge Impulse processes the audio using a spectrogram.
+5. The classifier identifies the sound as crying or noise.
+6. The detection logic checks whether the crying condition is confirmed.
+7. The result is displayed through the Serial Monitor and reported to ESP RainMaker.
