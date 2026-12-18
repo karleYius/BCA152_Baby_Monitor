@@ -316,3 +316,48 @@ BCA152_Baby_Monitor/
 | `partitions.csv` | Defines the ESP32-S3 flash partition layout. |
 | `dependencies.lock` | Records resolved project dependencies. |
 | `README.md` | Contains project documentation and setup instructions. |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+Before building the project, make sure the following tools and hardware are available:
+
+| Requirement | Purpose |
+|---|---|
+| Visual Studio Code | Code editing and project development |
+| PlatformIO IDE | Project building and firmware uploading |
+| ESP-IDF | Embedded development framework |
+| Python | Required by the development toolchain |
+| Git | Repository cloning and version control |
+| USB Cable | Connecting the ESP32-S3 board to the computer |
+| USB Serial Driver | Enables serial communication with the board |
+| Wi-Fi Connection | Required for ESP RainMaker connectivity |
+
+### Cloning the Repository
+
+Clone the project repository:
+
+```powershell
+git clone https://github.com/karleYius/BCA152_Baby_Monitor.git
+```
+
+Navigate to the project directory:
+
+```powershell
+cd BCA152_Baby_Monitor
+```
+
+### Hardware Setup
+
+1. Connect the INMP441 microphone to the ESP32-S3 using the pin configuration provided in this README.
+2. Connect the ESP32-S3 board to the computer using a USB cable.
+3. Make sure the board is detected and its serial port is available.
+4. Prepare a Wi-Fi connection for ESP RainMaker setup and cloud communication.
+
+> [!IMPORTANT]
+> **ESP RainMaker Provisioning**
+>
+> The device must be provisioned with valid Wi-Fi credentials and registered with ESP RainMaker before cloud monitoring and notifications can work. If the device already has valid saved credentials and provisioning data, ordinary firmware updates do not require provisioning again.
