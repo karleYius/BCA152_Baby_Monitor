@@ -115,3 +115,25 @@ These modules work with FreeRTOS tasks and ESP-IDF services to handle the system
 > **Modular Design**
 >
 > Each component has a separate responsibility, making the firmware easier to organize, maintain, and test.
+
+---
+
+## Hardware Components
+
+The project uses an ESP32-S3 development board and an INMP441 digital microphone to capture audio for baby cry detection.
+
+| Component | Quantity | Purpose |
+|---|---:|---|
+| ESP32-S3 DevKit V1 | 1 | Main microcontroller and processing unit |
+| INMP441 I2S Microphone | 1 | Captures surrounding audio |
+| Jumper Wires | As needed | Connects the microphone to the ESP32-S3 |
+| USB Cable | 1 | Provides power and supports firmware uploading and serial monitoring |
+| Laptop / Computer | 1 | Used for firmware development, uploading, and monitoring |
+| Wi-Fi Network | 1 | Provides internet connectivity for ESP RainMaker |
+| Smartphone | 1 | Used for remote monitoring and receiving notifications |
+
+> [!NOTE]
+> **Hardware Setup**
+>
+> This project uses a physical ESP32-S3 DevKit V1 and INMP441 microphone instead of the specialized ESP32-S3-BOX hardware.
+
