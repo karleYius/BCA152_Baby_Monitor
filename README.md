@@ -137,3 +137,36 @@ The project uses an ESP32-S3 development board and an INMP441 digital microphone
 >
 > This project uses a physical ESP32-S3 DevKit V1 and INMP441 microphone instead of the specialized ESP32-S3-BOX hardware.
 
+---
+## Pin Configuration
+
+The INMP441 microphone connects to the ESP32-S3 through the I2S digital audio interface.
+
+| INMP441 Pin | ESP32-S3 Pin | Description |
+|---|---|---|
+| VDD | 3V3 | Power supply |
+| GND | GND | Ground connection |
+| SCK / BCLK | GPIO 4 | I2S bit clock |
+| WS / LRCL | GPIO 5 | I2S word select |
+| SD / DOUT | GPIO 6 | Microphone data output |
+| L/R | GND | Selects the left audio channel |
+
+> [!IMPORTANT]
+> **Microphone Power and Channel**
+>
+> The INMP441 operates using a 3.3V supply. Its L/R pin is connected to GND because the firmware uses the left audio channel.
+
+### Audio Configuration
+
+The following settings are used for audio capture and machine learning inference.
+
+| Parameter | Value |
+|---|---|
+| Sampling Frequency | 16,000 Hz |
+| Audio Channels | Mono |
+| Audio Window | 1 second |
+| Samples per Inference | 16,000 |
+| DSP Processing | Spectrogram |
+| Classification Labels | Crying, Noise |
+| Model Precision | INT8 |
+| Inference Engine | Edge Impulse EON Compiler |
