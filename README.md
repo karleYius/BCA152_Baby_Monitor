@@ -56,8 +56,6 @@ The general process is:
 
 ### System Flow
 
-### System Flow
-
 ```mermaid
 flowchart LR
     A[Surrounding Audio] --> B[INMP441 Microphone]
@@ -77,3 +75,43 @@ flowchart LR
 > **Local Audio Processing**
 >
 > Audio classification is performed directly on the ESP32-S3. An internet connection is only required for ESP RainMaker communication and remote notifications.
+---
+
+## FreeRTOS Architecture
+
+The project uses FreeRTOS to organize the different operations of the system. The application is divided into separate modules, with each component handling a specific task.
+
+| Component | Responsibility |
+|---|---|
+| `AppAudio` | Initializes the microphone and captures audio through I2S. |
+| `AppML` | Processes audio and runs Edge Impulse inference. |
+| `AppEvents` | Handles crying detection, state changes, and notification rules. |
+| `AppRmaker` | Manages ESP RainMaker communication and device status. |
+| `AppMem` | Handles memory monitoring and diagnostics. |
+| `main.cpp` | Initializes the application and coordinates the main components. |
+
+### Module Overview
+
+```mermaid
+flowchart LR
+    A["main.cpp<br/>Application Initialization"]
+    
+    B["AppAudio<br/>Audio Capture"]
+    C["AppML<br/>Machine Learning"]
+    D["AppEvents<br/>Detection Logic"]
+    E["AppRmaker<br/>Cloud Communication"]
+    F["AppMem<br/>Memory Diagnostics"]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    A --> F
+```
+
+These modules work with FreeRTOS tasks and ESP-IDF services to handle the system's operations.
+
+> [!NOTE]
+> **Modular Design**
+>
+> Each component has a separate responsibility, making the firmware easier to organize, maintain, and test.
