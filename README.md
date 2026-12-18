@@ -568,3 +568,33 @@ The following design decisions were made based on the project's hardware, proces
 - **Prototype Reliability:** This project is for academic demonstration only. It is not a certified infant-monitoring device and cannot replace adult supervision.
 
 ---
+
+## Future Improvements
+
+The following improvements may be considered for future development:
+
+- **Model Improvement:** Add more diverse baby-crying and background-noise samples to improve classification accuracy.
+- **Noise Reduction:** Explore audio filtering techniques to reduce false detections.
+- **Detection Logic:** Improve crying confirmation and clearance using rolling audio windows.
+- **Model Evaluation:** Test with more independent recordings and real-world environments.
+- **Connectivity:** Improve Wi-Fi reconnection and RainMaker communication reliability.
+- **Long-Term Testing:** Evaluate system stability, memory usage, and performance during extended operation.
+
+---
+
+## References and Acknowledgments
+
+### References
+
+- [Espressif ESP-IDF Documentation](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/)
+- [ESP RainMaker Documentation](https://docs.rainmaker.espressif.com/)
+- [Edge Impulse Documentation](https://docs.edgeimpulse.com/)
+- [FreeRTOS Documentation](https://www.freertos.org/)
+- [PlatformIO Documentation](https://docs.platformio.org/)
+- [Project Repository](https://github.com/karleYius/BCA152_Baby_Monitor)
+
+### Acknowledgments
+
+Asst. Prof. Paul Rodolf P. Castor, M.Sc.
+
+AI assistance (Claude, by Anthropic, and ChatGPT, by OpenAI) was used for setup guidance, code review, troubleshooting, and documentation drafting. The hardware implementation, testing, and results are my own.
