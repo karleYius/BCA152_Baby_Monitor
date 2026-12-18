@@ -187,21 +187,6 @@ The INMP441 microphone connects to the ESP32-S3 through the I2S digital audio in
 >
 > The INMP441 operates using a 3.3V supply. Its L/R pin is connected to GND because the firmware uses the left audio channel.
 
-### Audio Configuration
-
-The following settings are used for audio capture and machine learning inference.
-
-| Parameter | Value |
-|---|---|
-| Sampling Frequency | 16,000 Hz |
-| Audio Channels | Mono |
-| Audio Window | 1 second |
-| Samples per Inference | 16,000 |
-| DSP Processing | Spectrogram |
-| Classification Labels | Crying, Noise |
-| Model Precision | INT8 |
-| Inference Engine | Edge Impulse EON Compiler |
-
 ---
 
 ## Task Design
@@ -366,9 +351,11 @@ Before building the project, make sure the following tools and hardware are avai
 | ESP-IDF | Embedded development framework |
 | Python | Required by the development toolchain |
 | Git | Repository cloning and version control |
+| ESP32-S3 and INMP441 | Microcontroller and audio input |
 | USB Cable | Connecting the ESP32-S3 board to the computer |
 | USB Serial Driver | Enables serial communication with the board |
 | Wi-Fi Connection | Required for ESP RainMaker connectivity |
+| Edge Impulse Studio (Optional) | Exploring or retraining the machine learning model |
 
 ### Cloning the Repository
 
@@ -384,6 +371,12 @@ Navigate to the project directory:
 cd BCA152_Baby_Monitor
 ```
 
+### Edge Impulse Model Setup
+
+This project uses a baby-cry detection model based on **Mandy Madongyi's Baby Cry Detector project** on [Edge Impulse Studio](https://studio.edgeimpulse.com/).
+
+The exported model is already included in the repository, so users do not need to retrain or export it to run the existing firmware. Edge Impulse Studio is only needed if users want to explore, modify, or retrain the model.
+
 ### Hardware Setup
 
 1. Connect the INMP441 microphone to the ESP32-S3 using the pin configuration provided in this README.
@@ -395,6 +388,7 @@ cd BCA152_Baby_Monitor
 > **ESP RainMaker Provisioning**
 >
 > The device must be provisioned with valid Wi-Fi credentials and registered with ESP RainMaker before cloud monitoring and notifications can work. If the device already has valid saved credentials and provisioning data, ordinary firmware updates do not require provisioning again.
+
 
 ---
 
