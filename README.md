@@ -361,3 +361,53 @@ cd BCA152_Baby_Monitor
 > **ESP RainMaker Provisioning**
 >
 > The device must be provisioned with valid Wi-Fi credentials and registered with ESP RainMaker before cloud monitoring and notifications can work. If the device already has valid saved credentials and provisioning data, ordinary firmware updates do not require provisioning again.
+
+---
+
+## Building the Project
+
+The project uses PlatformIO to compile the ESP32-S3 firmware.
+
+### Build the Firmware
+
+Open the project folder in Visual Studio Code and run:
+
+```powershell
+pio run -e monitor
+```
+
+Alternatively, use the PlatformIO executable directly in PowerShell:
+
+```powershell
+$pio = "$HOME\.platformio\penv\Scripts\platformio.exe"
+& $pio run -e monitor
+```
+
+### Upload the Firmware
+
+Connect the ESP32-S3 board and identify its assigned COM port. Replace `COM9` with the correct port:
+
+```powershell
+pio run -e monitor -t upload --upload-port COM9
+```
+
+### Open the Serial Monitor
+
+After uploading, open the serial monitor at 115200 baud:
+
+```powershell
+pio device monitor --port COM9 --baud 115200
+```
+
+### Expected Serial Output
+
+The Serial Monitor displays audio classification results, inference time, and crying detection status.
+
+```text
+crying=83.59% | noise=16.41% | inference=574.56 ms | crying confirmed=YES
+```
+
+> [!WARNING]
+> **Preserve Existing Device Configuration**
+>
+> Avoid erasing the entire flash or changing the partition layout unnecessarily. Doing so may remove saved ESP RainMaker provisioning data and other device configuration.
