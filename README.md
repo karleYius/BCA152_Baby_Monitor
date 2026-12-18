@@ -56,20 +56,23 @@ The general process is:
 
 ### System Flow
 
+### System Flow
+
 ```mermaid
-flowchart TD
+flowchart LR
     A[Surrounding Audio] --> B[INMP441 Microphone]
     B --> C[ESP32-S3 Audio Capture]
-    C --> D[Audio Buffer - 16 kHz Mono]
-    D --> E[Edge Impulse Spectrogram]
-    E --> F[CNN Classifier]
-    F --> G{Crying Detection Logic}
+    C --> D[Audio Buffer<br/>16 kHz Mono]
+    D --> E[Edge Impulse<br/>Spectrogram]
+    E --> F[CNN Classifier<br/>Crying / Noise]
+    F --> G{Detection Logic}
 
     G --> H[Serial Monitor]
     G --> I[ESP RainMaker]
     I --> J[Mobile App]
     J --> K[Push Notification]
 ```
+
 > [!IMPORTANT]
 > **Local Audio Processing**
 >
