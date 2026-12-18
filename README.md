@@ -9,4 +9,17 @@ It uses an ESP32-S3 DevKit V1 and an INMP441 microphone to capture surrounding s
 The system uses FreeRTOS to manage its different operations, including audio capture, machine learning, and network communication. It also integrates ESP RainMaker for remote monitoring and mobile notifications.
 
 The main goal of this project is to demonstrate how machine learning, real-time processing, and IoT can work together in an embedded system.
+----
+## Features
 
+- **Real-Time Audio Monitoring** – Captures surrounding sounds using the INMP441 microphone.
+- **Baby Cry Detection** – Classifies audio as crying or noise using Edge Impulse.
+- **On-Device Processing** – Runs machine learning inference directly on the ESP32-S3.
+- **FreeRTOS Multitasking** – Separates audio processing, classification, and communication tasks.
+- **Crying Confirmation** – Uses consecutive confidence results to reduce false detections.
+- **ESP RainMaker Integration** – Provides remote device monitoring and status updates.
+- **Push Notifications** – Sends alerts when a crying event is confirmed.
+- **Wi-Fi Connectivity** – Connects to the internet for cloud communication.
+- **Serial Monitoring** – Displays classification confidence, inference time, and detection status.
+- **Memory Monitoring** – Provides runtime memory and task stack information.
+- **Automated Testing** – Includes unit tests and firmware verification.
