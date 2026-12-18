@@ -250,3 +250,69 @@ When crying is confirmed, the system updates its detection status and may send a
 >
 > Separate activation and clearance thresholds help prevent frequent state changes caused by fluctuating classification confidence. The notification cooldown also helps prevent repeated alerts within a short period.
 
+---
+
+## Repository Structure
+
+The repository is organized into separate folders for the main application, Edge Impulse model, automated tests, and project configuration files.
+
+```text
+BCA152_Baby_Monitor/
+├── main/
+│   ├── main.cpp
+│   ├── AppAudio.cpp
+│   ├── AppAudio.hpp
+│   ├── AppML.cpp
+│   ├── AppML.hpp
+│   ├── AppEvents.cpp
+│   ├── AppEvents.hpp
+│   ├── AppRmaker.cpp
+│   ├── AppRmaker.hpp
+│   ├── AppMem.cpp
+│   ├── AppMem.hpp
+│   ├── CMakeLists.txt
+│   └── idf_component.yml
+│
+├── models/
+│   └── ei/
+│       ├── edge-impulse-sdk/
+│       └── model-parameters/
+│           └── tflite-model/
+│
+├── tests/
+│   ├── host.cpp
+│   ├── network.cpp
+│   ├── rainmaker_host.cpp
+│   ├── audio_faults.cpp
+│   ├── ml_faults/
+│   └── native/
+│
+├── check_build.py
+├── platformio.ini
+├── CMakeLists.txt
+├── sdkconfig.defaults
+├── partitions.csv
+├── dependencies.lock
+└── README.md
+```
+
+### Directory and File Description
+
+| Directory / File | Description |
+|---|---|
+| `main/` | Contains the main application and its individual components. |
+| `main.cpp` | Initializes and coordinates the application components. |
+| `AppAudio` | Handles microphone initialization and audio capture. |
+| `AppML` | Performs Edge Impulse machine learning inference. |
+| `AppEvents` | Manages crying detection states and notification rules. |
+| `AppRmaker` | Handles ESP RainMaker integration and cloud communication. |
+| `AppMem` | Provides memory diagnostics. |
+| `models/ei/` | Contains the Edge Impulse model, SDK, and model parameters. |
+| `tests/` | Contains automated tests for application logic and component behavior. |
+| `check_build.py` | Provides build verification support. |
+| `platformio.ini` | Defines the PlatformIO project and build environment. |
+| `CMakeLists.txt` | Contains ESP-IDF build configuration. |
+| `sdkconfig.defaults` | Provides default ESP-IDF configuration settings. |
+| `partitions.csv` | Defines the ESP32-S3 flash partition layout. |
+| `dependencies.lock` | Records resolved project dependencies. |
+| `README.md` | Contains project documentation and setup instructions. |
