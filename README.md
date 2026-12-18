@@ -116,6 +116,18 @@ flowchart LR
 > Each component handles a specific responsibility, making the firmware easier to organize, maintain, and test.
 ---
 
+
+### Actual Hardware Setup
+
+<p align="center">
+  <img width="750" alt="ESP32-S3 baby cry monitoring system hardware setup" src="https://github.com/user-attachments/assets/e09bb830-6841-45e8-aad2-a087339fe7eb" />
+</p>
+
+<p align="center">
+  <em>Actual hardware setup of the baby cry monitoring system.</em>
+</p>
+
+
 ## Hardware Components
 
 The project uses an ESP32-S3 development board and an INMP441 digital microphone to capture audio for baby cry detection.
